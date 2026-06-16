@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/9.3/phpunit.xsd"
+         bootstrap="includes/tests/bootstrap.php"
+         backupGlobals="false"
+         colors="true"
+         convertErrorsToExceptions="true"
+         convertNoticesToExceptions="true"
+         convertWarningsToExceptions="true"
+         processIsolation="false"
+         stopOnFailure="false"
+         cacheResultFile=".phpunit.cache/test-results">
+    <testsuites>
+        <testsuite name="AI Agent Tests">
+            <directory suffix=".php">includes/tests/tests</directory>
+        </testsuite>
+    </testsuites>
+    <coverage cacheDirectory=".phpunit.cache/code-coverage"
+              processUncoveredFiles="true">
+        <include>
+            <directory suffix=".php">includes</directory>
+            <file>wp-ai-agent-plugin.php</file>
+        </include>
+        <exclude>
+            <directory suffix=".php">includes/tests</directory>
+            <directory suffix=".php">includes/builders</directory>
+            <directory suffix=".php">includes/export</directory>
+        </exclude>
+    </coverage>
+    <php>
+        <const name="WP_AI_AGENT_TEST" value="1"/>
+        <const name="WP_DEBUG" value="true"/>
+        <ini name="display_errors" value="1"/>
+        <ini name="error_reporting" value="E_ALL"/>
+    </php>
+</phpunit>

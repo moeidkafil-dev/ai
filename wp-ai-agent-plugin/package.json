@@ -1,0 +1,29 @@
+{
+    "name": "wp-ai-agent-plugin",
+    "version": "1.0.0",
+    "description": "WordPress AI Agent Plugin with Phi-3 - Frontend Assets",
+    "private": true,
+    "scripts": {
+        "build": "webpack --mode=production",
+        "watch": "webpack --watch --mode=development",
+        "lint:js": "eslint assets/js/**/*.js",
+        "lint:php": "phpcs -n includes/",
+        "test": "phpunit",
+        "fix:php": "phpcbf includes/"
+    },
+    "devDependencies": {
+        "webpack": "^5.88.0",
+        "webpack-cli": "^5.1.4",
+        "eslint": "^8.45.0",
+        "eslint-plugin-wordpress": "^0.2.0"
+    },
+    "keywords": [
+        "wordpress",
+        "plugin",
+        "ai",
+        "phi-3",
+        "ollama"
+    ],
+    "author": "Your Name",
+    "license": "GPL-2.0-or-later"
+}
