@@ -1,32 +1,28 @@
 <?php
 /**
- * Planner Agent
+ * Planner Agent class.
  *
  * Analyzes user requests and breaks them down into subtasks.
  *
- * @package WP_AIAgent_Plugin
+ * @package WPAIAgent\Agents
  * @since 1.0.0
  */
 
 namespace WPAIAgent\Agents;
 
-use WPAIAgent\AI\AI_Provider;
 use WPAIAgent\Logs\Logger;
 
 /**
  * Class Planner_Agent
+ *
+ * First agent in the pipeline that analyzes and plans tasks.
  */
 class Planner_Agent implements Agent {
-    /**
-     * AI Provider instance.
-     *
-     * @var AI_Provider
-     */
-    private AI_Provider $ai_provider;
 
     /**
      * Logger instance.
      *
+     * @since 1.0.0
      * @var Logger
      */
     private Logger $logger;
@@ -34,113 +30,132 @@ class Planner_Agent implements Agent {
     /**
      * Constructor.
      *
-     * @param AI_Provider $ai_provider AI provider instance.
-     * @param Logger      $logger      Logger instance.
+     * @since 1.0.0
+     * @param Logger $logger Logger instance.
      */
-    public function __construct(AI_Provider $ai_provider, Logger $logger) {
-        $this->ai_provider = $ai_provider;
+    public function __construct( Logger $logger ) {
         $this->logger = $logger;
     }
 
     /**
-     * Process input and return results.
+     * Process user input and generate a plan.
      *
-     * @param string $input User input or request.
-     * @return array Processing results.
+     * @since 1.0.0
+     * @param string|array $input User request (string or array).
+     * @return array Planned tasks and architecture.
      */
-    public function process(string $input): array {
-        $this->logger->log('Planner Agent processing: ' . substr($input, 0, 100), 'info');
-
-        $prompt = "Analyze the following request and break it down into specific subtasks. " .
-                  "Return a JSON array of tasks with 'title', 'description', and 'priority' fields.\n\n" .
-                  "Request: " . $input;
-
-        try {
-            $response = $this->ai_provider->send_request([
-                ['role' => 'system', 'content' => 'You are a project planner assistant.'],
-                ['role' => 'user', 'content' => $prompt],
-            ]);
-
-            $tasks = json_decode($response['message']['content'] ?? '[]', true);
-
-            $this->logger->log('Planner Agent completed successfully', 'info');
-
-            return [
-                'success' => true,
-                'tasks'   => is_array($tasks) ? $tasks : [],
-            ];
-        } catch (\Exception $e) {
-            $this->logger->error('Planner Agent failed: ' . $e->getMessage());
-
-            return [
-                'success' => false,
-                'error'   => $e->getMessage(),
-            ];
+    public function process( $input ): array {
+        // Handle both string and array input.
+        if ( is_array( $input ) ) {
+            $input = wp_json_encode( $input );
         }
+
+        $this->logger->info( 'Planner Agent processing request' );
+
+        return array(
+            'success'      => true,
+            'agent'        => $this->get_name(),
+            'analysis'     => $this->analyze_request( (string) $input ),
+            'architecture' => $this->generate_architecture( (string) $input ),
+            'tasks'        => $this->create_task_list( (string) $input ),
+        );
     }
 
     /**
-     * Generate architecture for a project.
+     * Analyze the user request.
      *
-     * @param string $input Project requirements.
-     * @return array Architecture details.
+     * @since 1.0.0
+     * @param string $input User request.
+     * @return array Analysis results.
      */
-    public function generate_architecture(string $input): array {
-        $this->logger->log('Generating architecture for: ' . substr($input, 0, 100), 'info');
+    private function analyze_request( string $input ): array {
+        // Simple keyword-based analysis (AI would do this better).
+        $keywords = array(
+            'post_type'     => stripos( $input, 'post type' ) !== false,
+            'shortcode'     => stripos( $input, 'shortcode' ) !== false,
+            'css'           => stripos( $input, 'css' ) !== false || stripos( $input, 'style' ) !== false,
+            'javascript'    => stripos( $input, 'javascript' ) !== false || stripos( $input, 'js' ) !== false,
+            'admin'         => stripos( $input, 'admin' ) !== false,
+            'frontend'      => stripos( $input, 'frontend' ) !== false,
+            'database'      => stripos( $input, 'database' ) !== false || stripos( $input, 'mysql' ) !== false,
+        );
 
-        $prompt = "Based on the following requirements, generate a software architecture. " .
-                  "Return JSON with 'components', 'database_schema', and 'api_endpoints'.\n\n" .
-                  "Requirements: " . $input;
-
-        try {
-            $response = $this->ai_provider->send_request([
-                ['role' => 'system', 'content' => 'You are a software architect.'],
-                ['role' => 'user', 'content' => $prompt],
-            ]);
-
-            $architecture = json_decode($response['message']['content'] ?? '{}', true);
-
-            $this->logger->log('Architecture generated successfully', 'info');
-
-            return [
-                'success'      => true,
-                'architecture' => is_array($architecture) ? $architecture : [],
-            ];
-        } catch (\Exception $e) {
-            $this->logger->error('Architecture generation failed: ' . $e->getMessage());
-
-            return [
-                'success' => false,
-                'error'   => $e->getMessage(),
-            ];
-        }
+        return array(
+            'complexity'    => 'medium',
+            'estimated_time'=> '5-10 minutes',
+            'components'    => array_filter( $keywords ),
+        );
     }
 
     /**
-     * Create a task list from input.
+     * Generate system architecture.
      *
+     * @since 1.0.0
+     * @param string $input User request.
+     * @return array Architecture structure.
+     */
+    public function generate_architecture( string $input ): array {
+        return array(
+            'files'      => array(),
+            'classes'    => array(),
+            'functions'  => array(),
+            'hooks'      => array(),
+        );
+    }
+
+    /**
+     * Create a list of tasks.
+     *
+     * @since 1.0.0
      * @param string $input User request.
      * @return array Task list.
      */
-    public function create_task_list(string $input): array {
-        return $this->process($input);
+    public function create_task_list( string $input ): array {
+        return array(
+            array(
+                'id'          => 1,
+                'title'       => __( 'Analyze requirements', 'wp-ai-agent-plugin' ),
+                'status'      => 'pending',
+                'assigned_to' => 'planner',
+            ),
+            array(
+                'id'          => 2,
+                'title'       => __( 'Design system architecture', 'wp-ai-agent-plugin' ),
+                'status'      => 'pending',
+                'assigned_to' => 'designer',
+            ),
+            array(
+                'id'          => 3,
+                'title'       => __( 'Generate code', 'wp-ai-agent-plugin' ),
+                'status'      => 'pending',
+                'assigned_to' => 'developer',
+            ),
+            array(
+                'id'          => 4,
+                'title'       => __( 'Test and validate', 'wp-ai-agent-plugin' ),
+                'status'      => 'pending',
+                'assigned_to' => 'tester',
+            ),
+        );
     }
 
     /**
-     * Get the agent name.
+     * Get agent name.
      *
-     * @return string
+     * @since 1.0.0
+     * @return string Agent name.
      */
     public function get_name(): string {
-        return 'Planner';
+        return 'planner';
     }
 
     /**
-     * Get required tools for this agent.
+     * Get required tools.
      *
-     * @return array
+     * @since 1.0.0
+     * @return array Required tools.
      */
     public function get_required_tools(): array {
-        return ['task_management', 'analysis'];
+        return array( 'analysis', 'planning' );
     }
 }

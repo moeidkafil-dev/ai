@@ -1,32 +1,28 @@
 <?php
 /**
- * Designer Agent
+ * Designer Agent class.
  *
  * Generates CSS, design systems, and layouts.
  *
- * @package WP_AIAgent_Plugin
+ * @package WPAIAgent\Agents
  * @since 1.0.0
  */
 
 namespace WPAIAgent\Agents;
 
-use WPAIAgent\AI\AI_Provider;
 use WPAIAgent\Logs\Logger;
 
 /**
  * Class Designer_Agent
+ *
+ * Second agent in the pipeline that handles design aspects.
  */
 class Designer_Agent implements Agent {
-    /**
-     * AI Provider instance.
-     *
-     * @var AI_Provider
-     */
-    private AI_Provider $ai_provider;
 
     /**
      * Logger instance.
      *
+     * @since 1.0.0
      * @var Logger
      */
     private Logger $logger;
@@ -34,113 +30,167 @@ class Designer_Agent implements Agent {
     /**
      * Constructor.
      *
-     * @param AI_Provider $ai_provider AI provider instance.
-     * @param Logger      $logger      Logger instance.
+     * @since 1.0.0
+     * @param Logger $logger Logger instance.
      */
-    public function __construct(AI_Provider $ai_provider, Logger $logger) {
-        $this->ai_provider = $ai_provider;
+    public function __construct( Logger $logger ) {
         $this->logger = $logger;
     }
 
     /**
-     * Process input and return results.
+     * Process input and generate design.
      *
-     * @param string $input User input or request.
-     * @return array Processing results.
+     * @since 1.0.0
+     * @param string|array $input Design specifications.
+     * @return array Design results.
      */
-    public function process(string $input): array {
-        $this->logger->log('Designer Agent processing: ' . substr($input, 0, 100), 'info');
-
-        try {
-            $design_system = $this->design_system($input);
-            $css = $this->generate_css($input);
-
-            $this->logger->log('Designer Agent completed successfully', 'info');
-
-            return [
-                'success'       => true,
-                'design_system' => $design_system,
-                'css'           => $css,
-            ];
-        } catch (\Exception $e) {
-            $this->logger->error('Designer Agent failed: ' . $e->getMessage());
-
-            return [
-                'success' => false,
-                'error'   => $e->getMessage(),
-            ];
+    public function process( $input ): array {
+        if ( is_array( $input ) ) {
+            $input = isset( $input['design_spec'] ) ? $input['design_spec'] : wp_json_encode( $input );
         }
+
+        $this->logger->info( 'Designer Agent processing request' );
+
+        return array(
+            'success'       => true,
+            'agent'         => $this->get_name(),
+            'design_system' => $this->design_system(),
+            'css'           => $this->generate_css( (string) $input ),
+            'layout'        => $this->generate_layout( (string) $input ),
+        );
     }
 
     /**
      * Generate a design system.
      *
-     * @param string $input Design requirements.
-     * @return array Design system details.
+     * @since 1.0.0
+     * @return array Design system configuration.
      */
-    public function design_system(string $input): array {
-        $this->logger->log('Generating design system for: ' . substr($input, 0, 100), 'info');
-
-        $prompt = "Create a design system based on these requirements. " .
-                  "Return JSON with 'colors', 'typography', 'spacing', 'components'.\n\n" .
-                  "Requirements: " . $input;
-
-        try {
-            $response = $this->ai_provider->send_request([
-                ['role' => 'system', 'content' => 'You are a UI/UX designer.'],
-                ['role' => 'user', 'content' => $prompt],
-            ]);
-
-            $design = json_decode($response['message']['content'] ?? '{}', true);
-
-            return is_array($design) ? $design : [];
-        } catch (\Exception $e) {
-            $this->logger->error('Design system generation failed: ' . $e->getMessage());
-            return [];
-        }
+    public function design_system(): array {
+        return array(
+            'colors'   => array(
+                'primary'   => '#0073aa',
+                'secondary' => '#2271b1',
+                'accent'    => '#d63638',
+                'background'=> '#f0f0f1',
+                'text'      => '#3c434a',
+            ),
+            'fonts'    => array(
+                'heading' => '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+                'body'    => 'Helvetica Neue, Helvetica, Arial, sans-serif',
+            ),
+            'spacing'  => array(
+                'xs' => '4px',
+                'sm' => '8px',
+                'md' => '16px',
+                'lg' => '24px',
+                'xl' => '32px',
+            ),
+            'breakpoints' => array(
+                'mobile'  => '480px',
+                'tablet'  => '768px',
+                'desktop' => '1024px',
+            ),
+        );
     }
 
     /**
-     * Generate CSS code.
+     * Generate CSS based on specifications.
      *
-     * @param string $input Design specifications.
-     * @return string CSS code.
+     * @since 1.0.0
+     * @param string $spec Design specifications.
+     * @return string Generated CSS.
      */
-    public function generate_css(string $input): string {
-        $this->logger->log('Generating CSS for: ' . substr($input, 0, 100), 'info');
+    public function generate_css( string $spec ): string {
+        $default_css = <<<CSS
+.wp-ai-agent-container {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-top: 20px;
+}
 
-        $prompt = "Generate clean, modern CSS based on these specifications. " .
-                  "Include responsive design principles.\n\n" .
-                  "Specifications: " . $input;
+.wp-ai-agent-input-panel,
+.wp-ai-agent-output-panel {
+    background: #fff;
+    border: 1px solid #ccd0d4;
+    border-radius: 4px;
+    padding: 20px;
+    min-height: 400px;
+}
 
-        try {
-            $response = $this->ai_provider->send_request([
-                ['role' => 'system', 'content' => 'You are a CSS expert. Output only CSS code.'],
-                ['role' => 'user', 'content' => $prompt],
-            ]);
+#ai-agent-prompt {
+    width: 100%;
+    height: 150px;
+    resize: vertical;
+}
 
-            return $response['message']['content'] ?? '';
-        } catch (\Exception $e) {
-            $this->logger->error('CSS generation failed: ' . $e->getMessage());
-            return '';
-        }
+.wp-ai-agent-status {
+    display: flex;
+    gap: 15px;
+    margin: 15px 0;
+    padding: 10px;
+    background: #f5f5f5;
+    border-radius: 4px;
+}
+
+.agent-status {
+    font-size: 13px;
+}
+
+.status-idle { color: #666; }
+.status-running { color: #00a32a; }
+.status-error { color: #d63638; }
+.status-completed { color: #0073aa; }
+
+@media (max-width: 768px) {
+    .wp-ai-agent-container {
+        grid-template-columns: 1fr;
+    }
+}
+CSS;
+
+        return $default_css;
     }
 
     /**
-     * Get the agent name.
+     * Generate layout structure.
      *
-     * @return string
+     * @since 1.0.0
+     * @param string $spec Design specifications.
+     * @return array Layout configuration.
+     */
+    public function generate_layout( string $spec ): array {
+        return array(
+            'type'       => 'grid',
+            'columns'    => 2,
+            'responsive' => true,
+            'sections'   => array(
+                'header',
+                'content',
+                'sidebar',
+                'footer',
+            ),
+        );
+    }
+
+    /**
+     * Get agent name.
+     *
+     * @since 1.0.0
+     * @return string Agent name.
      */
     public function get_name(): string {
-        return 'Designer';
+        return 'designer';
     }
 
     /**
-     * Get required tools for this agent.
+     * Get required tools.
      *
-     * @return array
+     * @since 1.0.0
+     * @return array Required tools.
      */
     public function get_required_tools(): array {
-        return ['color_picker', 'layout_generator', 'css_compiler'];
+        return array( 'css_generator', 'layout_builder' );
     }
 }

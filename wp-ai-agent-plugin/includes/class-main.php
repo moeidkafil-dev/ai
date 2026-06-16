@@ -1,221 +1,377 @@
 <?php
 /**
- * The core plugin class.
+ * Main plugin class for WP AI Agent.
  *
- * This is used to define internationalization, admin-specific hooks, and
- * public-facing site hooks.
+ * Initializes all components and registers hooks.
  *
- * Also maintains the unique instance of the plugin.
- *
- * @package WP_AIAgent_Plugin
+ * @package WPAIAgent
  * @since 1.0.0
  */
 
 namespace WPAIAgent;
 
-use WPAIAgent\AI\Phi3_Connector;
 use WPAIAgent\Logs\Logger;
+use WPAIAgent\AI\Phi3_Connector;
 
 /**
- * Main Plugin Class
+ * Class Main
+ *
+ * Core plugin class that initializes all components.
  */
 class Main {
+
     /**
      * The single instance of the class.
      *
      * @since 1.0.0
-     * @var Main
+     * @var Main|null
      */
     private static ?Main $instance = null;
 
     /**
-     * The loader that's responsible for maintaining and registering all hooks.
-     *
-     * @since 1.0.0
-     * @var Loader
-     */
-    protected Loader $loader;
-
-    /**
-     * The name of the plugin.
+     * Plugin version.
      *
      * @since 1.0.0
      * @var string
      */
-    protected string $plugin_name;
+    private string $version = WP_AI_AGENT_VERSION;
 
     /**
-     * The current version of the plugin.
+     * Plugin name.
      *
      * @since 1.0.0
      * @var string
      */
-    protected string $version;
+    private string $plugin_name = 'wp-ai-agent-plugin';
 
     /**
-     * The logger instance.
+     * Logger instance.
      *
      * @since 1.0.0
      * @var Logger
      */
-    protected Logger $logger;
+    private Logger $logger;
 
     /**
-     * The AI connector instance.
+     * AI Connector instance.
      *
      * @since 1.0.0
      * @var Phi3_Connector
      */
-    protected Phi3_Connector $ai_connector;
+    private Phi3_Connector $ai_connector;
 
     /**
-     * Array of agent instances.
+     * Registered agents.
      *
      * @since 1.0.0
      * @var array
      */
-    protected array $agents = [];
+    private array $agents = array();
 
     /**
-     * Get the instance of the class.
+     * Get the singleton instance.
      *
      * @since 1.0.0
      * @return Main
      */
-    public static function get_instance(): self {
-        if (null === self::$instance) {
+    public static function get_instance(): Main {
+        if ( null === self::$instance ) {
             self::$instance = new self();
         }
         return self::$instance;
     }
 
     /**
-     * Constructor - prevent direct instantiation.
+     * Constructor.
      *
      * @since 1.0.0
      */
     private function __construct() {
-        $this->version = WP_AI_AGENT_PLUGIN_VERSION;
-        $this->plugin_name = 'wp-ai-agent-plugin';
-        $this->load_dependencies();
+        $this->init_dependencies();
         $this->init_agents();
-        $this->define_admin_hooks();
-        $this->define_public_hooks();
     }
 
     /**
-     * Load the required dependencies for this plugin.
+     * Initialize dependencies.
      *
      * @since 1.0.0
+     * @return void
      */
-    private function load_dependencies(): void {
-        // Initialize loader.
-        $this->loader = new Loader();
-
-        // Initialize logger.
-        $this->logger = new Logger();
-
-        // Initialize AI connector.
-        $ollama_url = get_option('wp_ai_agent_ollama_url', 'http://localhost:11434');
-        $model = get_option('wp_ai_agent_model', 'phi3');
-        $this->ai_connector = new Phi3_Connector($model, ['api_url' => $ollama_url]);
+    private function init_dependencies(): void {
+        $this->logger        = new Logger();
+        $ollama_url          = get_option( 'wp_ai_agent_ollama_url', 'http://localhost:11434' );
+        $model               = get_option( 'wp_ai_agent_model', 'phi3' );
+        $timeout             = get_option( 'wp_ai_agent_timeout', 300 );
+        $this->ai_connector  = new Phi3_Connector( $model, array( 'url' => $ollama_url, 'timeout' => $timeout ) );
     }
 
     /**
-     * Initialize the AI agents.
+     * Initialize AI agents.
      *
      * @since 1.0.0
+     * @return void
      */
     private function init_agents(): void {
-        $this->agents = [
-            'planner'      => new Agents\Planner_Agent($this->ai_connector, $this->logger),
-            'designer'     => new Agents\Designer_Agent($this->ai_connector, $this->logger),
-            'developer'    => new Agents\Developer_Agent($this->ai_connector, $this->logger),
-            'tester'       => new Agents\Tester_Agent($this->ai_connector, $this->logger),
-            'self_healing' => new Agents\SelfHealing_Agent($this->ai_connector, $this->logger),
-        ];
+        $this->agents = array(
+            'planner'      => new Agents\Planner_Agent( $this->logger ),
+            'designer'     => new Agents\Designer_Agent( $this->logger ),
+            'developer'    => new Agents\Developer_Agent( $this->logger ),
+            'tester'       => new Agents\Tester_Agent( $this->logger ),
+            'self_healing' => new Agents\SelfHealing_Agent( $this->logger ),
+        );
     }
 
     /**
-     * Define the locale for this plugin for internationalization.
+     * Run the plugin.
      *
      * @since 1.0.0
-     */
-    private function set_locale(): void {
-        $plugin_i18n = new I18n();
-        $this->loader->add_action('plugins_loaded', $plugin_i18n, 'load_plugin_textdomain');
-    }
-
-    /**
-     * Register all of the hooks related to the admin area functionality.
-     *
-     * @since 1.0.0
-     */
-    private function define_admin_hooks(): void {
-        $settings = new Settings();
-        
-        $this->loader->add_action('admin_menu', $settings, 'add_admin_menu');
-        $this->loader->add_action('admin_init', $settings, 'register_settings');
-        $this->loader->add_action('admin_enqueue_scripts', $settings, 'enqueue_styles');
-        $this->loader->add_action('admin_enqueue_scripts', $settings, 'enqueue_scripts');
-
-        // AJAX handlers.
-        $ajax_handler = new Ajax_Handler($this->ai_connector, $this->agents, $this->logger);
-        $this->loader->add_action('wp_ajax_wp_ai_agent_generate', $ajax_handler, 'handle_generate');
-        $this->loader->add_action('wp_ajax_wp_ai_agent_export', $ajax_handler, 'handle_export');
-        $this->loader->add_action('wp_ajax_wp_ai_agent_get_logs', $ajax_handler, 'handle_get_logs');
-
-        $this->set_locale();
-    }
-
-    /**
-     * Register all of the hooks related to the public-facing functionality.
-     *
-     * @since 1.0.0
-     */
-    private function define_public_hooks(): void {
-        // Register REST API routes.
-        $rest_api = new REST_API($this->ai_connector, $this->agents, $this->logger);
-        $this->loader->add_action('rest_api_init', $rest_api, 'register_routes');
-    }
-
-    /**
-     * Run the loader to execute all of the hooks with WordPress.
-     *
-     * @since 1.0.0
+     * @return void
      */
     public function run(): void {
-        $this->loader->run();
+        $this->define_hooks();
+        $this->load_textdomain();
     }
 
     /**
-     * Get the plugin name.
+     * Define all plugin hooks.
      *
      * @since 1.0.0
-     * @return string
+     * @return void
      */
-    public function get_plugin_name(): string {
-        return $this->plugin_name;
+    private function define_hooks(): void {
+        // Set locale first.
+        $this->set_locale();
+
+        // Admin hooks.
+        add_action( 'admin_menu', array( $this, 'add_admin_menu' ) );
+        add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
+
+        // Public hooks.
+        add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_public_assets' ) );
+
+        // REST API.
+        add_action( 'rest_api_init', array( $this, 'register_rest_routes' ) );
+
+        // AJAX handlers.
+        add_action( 'wp_ajax_wp_ai_agent_generate', array( $this, 'handle_ajax_generate' ) );
+        add_action( 'wp_ajax_nopriv_wp_ai_agent_generate', array( $this, 'handle_ajax_generate' ) );
+
+        // Cron events.
+        add_action( 'wp_ai_agent_cleanup_old_logs', array( $this, 'cleanup_old_logs' ) );
+        add_action( 'wp_ai_agent_cleanup_old_artifacts', array( $this, 'cleanup_old_artifacts' ) );
     }
 
     /**
-     * Get the loader instance.
+     * Set plugin locale for internationalization.
      *
      * @since 1.0.0
-     * @return Loader
+     * @return void
      */
-    public function get_loader(): Loader {
-        return $this->loader;
+    private function set_locale(): void {
+        load_plugin_textdomain(
+            $this->plugin_name,
+            false,
+            dirname( WP_AI_AGENT_PLUGIN_BASENAME ) . '/languages/'
+        );
     }
 
     /**
-     * Get the version number.
+     * Add admin menu pages.
      *
      * @since 1.0.0
-     * @return string
+     * @return void
      */
-    public function get_version(): string {
-        return $this->version;
+    public function add_admin_menu(): void {
+        add_menu_page(
+            __( 'AI Agent Builder', $this->plugin_name ),
+            __( 'AI Agent', $this->plugin_name ),
+            'manage_options',
+            $this->plugin_name,
+            array( $this, 'render_admin_page' ),
+            'dashicons-art',
+            30
+        );
+
+        add_submenu_page(
+            $this->plugin_name,
+            __( 'Settings', $this->plugin_name ),
+            __( 'Settings', $this->plugin_name ),
+            'manage_options',
+            $this->plugin_name . '-settings',
+            array( $this, 'render_settings_page' )
+        );
+    }
+
+    /**
+     * Enqueue admin scripts and styles.
+     *
+     * @since 1.0.0
+     * @param string $hook Current admin page hook.
+     * @return void
+     */
+    public function enqueue_admin_assets( string $hook ): void {
+        // Only load on plugin pages.
+        if ( false === strpos( $hook, $this->plugin_name ) ) {
+            return;
+        }
+
+        wp_enqueue_style(
+            $this->plugin_name . '-admin-css',
+            WP_AI_AGENT_PLUGIN_URL . 'assets/css/admin-style.css',
+            array(),
+            $this->version
+        );
+
+        wp_enqueue_script(
+            $this->plugin_name . '-admin-js',
+            WP_AI_AGENT_PLUGIN_URL . 'assets/js/admin-script.js',
+            array( 'jquery' ),
+            $this->version,
+            true
+        );
+
+        wp_localize_script(
+            $this->plugin_name . '-admin-js',
+            'wpAiAgentConfig',
+            array(
+                'ajaxUrl'   => admin_url( 'admin-ajax.php' ),
+                'nonce'     => wp_create_nonce( 'wp_ai_agent_nonce' ),
+                'restUrl'   => rest_url( 'wp-ai-agent/v1' ),
+                'restNonce' => wp_create_nonce( 'wp_rest' ),
+            )
+        );
+    }
+
+    /**
+     * Enqueue public scripts and styles.
+     *
+     * @since 1.0.0
+     * @return void
+     */
+    public function enqueue_public_assets(): void {
+        wp_enqueue_style(
+            $this->plugin_name . '-frontend-css',
+            WP_AI_AGENT_PLUGIN_URL . 'assets/css/frontend-style.css',
+            array(),
+            $this->version
+        );
+
+        wp_enqueue_script(
+            $this->plugin_name . '-frontend-js',
+            WP_AI_AGENT_PLUGIN_URL . 'assets/js/frontend-script.js',
+            array( 'jquery' ),
+            $this->version,
+            true
+        );
+    }
+
+    /**
+     * Register REST API routes.
+     *
+     * @since 1.0.0
+     * @return void
+     */
+    public function register_rest_routes(): void {
+        $rest_api = new REST_API( $this->logger, $this->ai_connector, $this->agents );
+        $rest_api->register_routes();
+    }
+
+    /**
+     * Handle AJAX request for code generation.
+     *
+     * @since 1.0.0
+     * @return void
+     */
+    public function handle_ajax_generate(): void {
+        check_ajax_referer( 'wp_ai_agent_nonce', 'nonce' );
+
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_send_json_error( array( 'message' => __( 'Unauthorized', $this->plugin_name ) ) );
+        }
+
+        $prompt = isset( $_POST['prompt'] ) ? sanitize_textarea_field( wp_unslash( $_POST['prompt'] ) ) : '';
+        $model  = isset( $_POST['model'] ) ? sanitize_key( $_POST['model'] ) : 'phi3';
+        $mode   = isset( $_POST['mode'] ) ? sanitize_key( $_POST['mode'] ) : 'full';
+
+        if ( empty( $prompt ) ) {
+            wp_send_json_error( array( 'message' => __( 'Prompt is required', $this->plugin_name ) ) );
+        }
+
+        try {
+            $ajax_handler = new AJAX_Handler( $this->logger, $this->ai_connector, $this->agents );
+            $result       = $ajax_handler->handle_generation( $prompt, $model, $mode );
+            wp_send_json_success( $result );
+        } catch ( \Exception $e ) {
+            $this->logger->error( 'AJAX generation failed: ' . $e->getMessage() );
+            wp_send_json_error( array( 'message' => $e->getMessage() ) );
+        }
+    }
+
+    /**
+     * Render the main admin page.
+     *
+     * @since 1.0.0
+     * @return void
+     */
+    public function render_admin_page(): void {
+        include WP_AI_AGENT_PLUGIN_DIR . 'templates/admin-page.php';
+    }
+
+    /**
+     * Render the settings page.
+     *
+     * @since 1.0.0
+     * @return void
+     */
+    public function render_settings_page(): void {
+        $settings = new Settings();
+        $settings->render();
+    }
+
+    /**
+     * Cleanup old logs (cron callback).
+     *
+     * @since 1.0.0
+     * @return void
+     */
+    public function cleanup_old_logs(): void {
+        global $wpdb;
+
+        $table_name = $wpdb->prefix . 'ai_agent_logs';
+        $days_to_keep = 30;
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+        $wpdb->query(
+            $wpdb->prepare(
+                "DELETE FROM {$table_name} WHERE created_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
+                $days_to_keep
+            )
+        );
+
+        $this->logger->info( "Cleaned up logs older than {$days_to_keep} days" );
+    }
+
+    /**
+     * Cleanup old artifacts (cron callback).
+     *
+     * @since 1.0.0
+     * @return void
+     */
+    public function cleanup_old_artifacts(): void {
+        global $wpdb;
+
+        $table_name = $wpdb->prefix . 'ai_artifacts';
+        $days_to_keep = 7;
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+        $wpdb->query(
+            $wpdb->prepare(
+                "DELETE FROM {$table_name} WHERE created_at < DATE_SUB(NOW(), INTERVAL %d DAY) AND is_active = 0",
+                $days_to_keep
+            )
+        );
+
+        $this->logger->info( "Cleaned up inactive artifacts older than {$days_to_keep} days" );
     }
 
     /**
@@ -239,18 +395,7 @@ class Main {
     }
 
     /**
-     * Get an agent by name.
-     *
-     * @since 1.0.0
-     * @param string $name The agent name.
-     * @return Agents\Agent|null
-     */
-    public function get_agent(string $name): ?Agents\Agent {
-        return $this->agents[$name] ?? null;
-    }
-
-    /**
-     * Get all agents.
+     * Get all registered agents.
      *
      * @since 1.0.0
      * @return array

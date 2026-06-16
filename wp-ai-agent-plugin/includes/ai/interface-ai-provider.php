@@ -1,10 +1,10 @@
 <?php
 /**
- * AI Provider Interface
+ * AI Provider interface.
  *
- * Defines the interface for AI model providers.
+ * Defines the contract for AI model providers.
  *
- * @package WP_AIAgent_Plugin
+ * @package WPAIAgent\AI
  * @since 1.0.0
  */
 
@@ -12,36 +12,43 @@ namespace WPAIAgent\AI;
 
 /**
  * Interface AI_Provider
+ *
+ * Contract for AI provider implementations.
  */
 interface AI_Provider {
+
     /**
      * Send a request to the AI model.
      *
-     * @param array $messages Array of message objects with role and content.
-     * @param array $options  Additional options for the request.
+     * @since 1.0.0
+     * @param array $messages Array of message objects.
+     * @param array $options  Additional options.
      * @return array Response from the AI model.
      */
-    public function send_request(array $messages, array $options = []): array;
+    public function send_request( array $messages, array $options = array() ): array;
 
     /**
      * Stream a request to the AI model.
      *
-     * @param array $messages Array of message objects with role and content.
-     * @return \Generator Yields response chunks.
+     * @since 1.0.0
+     * @param array $messages Array of message objects.
+     * @return \Generator Streaming response.
      */
-    public function stream_request(array $messages): \Generator;
+    public function stream_request( array $messages ): \Generator;
 
     /**
      * Get the model name.
      *
-     * @return string
+     * @since 1.0.0
+     * @return string Model name.
      */
     public function get_model_name(): string;
 
     /**
-     * Get the maximum tokens allowed.
+     * Get maximum tokens allowed.
      *
-     * @return int
+     * @since 1.0.0
+     * @return int Maximum tokens.
      */
     public function get_max_tokens(): int;
 }

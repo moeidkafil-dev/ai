@@ -1,41 +1,44 @@
 <?php
 /**
- * Agent Interface
+ * Agent interface.
  *
- * Defines the interface for all AI agents.
+ * Defines the contract for AI agents.
  *
- * @package WP_AIAgent_Plugin
+ * @package WPAIAgent\Agents
  * @since 1.0.0
  */
 
 namespace WPAIAgent\Agents;
 
-use WPAIAgent\AI\AI_Provider;
-use WPAIAgent\Logs\Logger;
-
 /**
  * Interface Agent
+ *
+ * Contract for all AI agent implementations.
  */
 interface Agent {
-    /**
-     * Process input and return results.
-     *
-     * @param string $input User input or request.
-     * @return array Processing results.
-     */
-    public function process(string $input): array;
 
     /**
-     * Get the agent name.
+     * Process input and return result.
      *
-     * @return string
+     * @since 1.0.0
+     * @param string|array $input Input data (string or array).
+     * @return array Processed result.
+     */
+    public function process( $input ): array;
+
+    /**
+     * Get agent name.
+     *
+     * @since 1.0.0
+     * @return string Agent name.
      */
     public function get_name(): string;
 
     /**
      * Get required tools for this agent.
      *
-     * @return array
+     * @since 1.0.0
+     * @return array List of required tools.
      */
     public function get_required_tools(): array;
 }

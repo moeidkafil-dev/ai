@@ -1,215 +1,181 @@
 <?php
 /**
- * Class Ajax_Handler
+ * AJAX Handler class.
  *
- * Handles AJAX requests for the plugin.
+ * Handles AJAX requests for code generation.
  *
- * @package WP_AIAgent_Plugin
+ * @package WPAIAgent
  * @since 1.0.0
  */
 
 namespace WPAIAgent;
 
-use WPAIAgent\AI\Phi3_Connector;
-use WPAIAgent\Agents\Agent;
 use WPAIAgent\Logs\Logger;
+use WPAIAgent\AI\Phi3_Connector;
+use WPAIAgent\Export\Code_Exporter;
 
 /**
- * Class Ajax_Handler
+ * Class AJAX_Handler
+ *
+ * Processes AJAX requests for AI code generation.
  */
-class Ajax_Handler {
-    /**
-     * AI Connector instance.
-     *
-     * @var Phi3_Connector
-     */
-    private Phi3_Connector $ai_connector;
-
-    /**
-     * Array of agents.
-     *
-     * @var array
-     */
-    private array $agents;
+class AJAX_Handler {
 
     /**
      * Logger instance.
      *
+     * @since 1.0.0
      * @var Logger
      */
     private Logger $logger;
 
     /**
+     * AI Connector instance.
+     *
+     * @since 1.0.0
+     * @var Phi3_Connector
+     */
+    private Phi3_Connector $ai_connector;
+
+    /**
+     * Registered agents.
+     *
+     * @since 1.0.0
+     * @var array
+     */
+    private array $agents;
+
+    /**
      * Constructor.
      *
-     * @param Phi3_Connector $ai_connector AI connector instance.
-     * @param array          $agents       Array of agent instances.
-     * @param Logger         $logger       Logger instance.
+     * @since 1.0.0
+     * @param Logger           $logger       Logger instance.
+     * @param Phi3_Connector   $connector    AI Connector instance.
+     * @param array            $agents       Registered agents.
      */
-    public function __construct(Phi3_Connector $ai_connector, array $agents, Logger $logger) {
-        $this->ai_connector = $ai_connector;
-        $this->agents = $agents;
-        $this->logger = $logger;
+    public function __construct( Logger $logger, Phi3_Connector $connector, array $agents ) {
+        $this->logger       = $logger;
+        $this->ai_connector = $connector;
+        $this->agents       = $agents;
     }
 
     /**
-     * Handle generate request.
+     * Handle code generation request.
      *
      * @since 1.0.0
-     */
-    public function handle_generate(): void {
-        check_ajax_referer('wp_ai_agent_nonce', 'nonce');
-
-        if (!current_user_can('manage_options')) {
-            wp_send_json_error(['message' => __('Unauthorized', 'wp-ai-agent-plugin')]);
-        }
-
-        $prompt = sanitize_text_field($_POST['prompt'] ?? '');
-        $model = sanitize_text_field($_POST['model'] ?? 'phi3');
-        $mode = sanitize_text_field($_POST['mode'] ?? 'full');
-
-        if (empty($prompt)) {
-            wp_send_json_error(['message' => __('Prompt is required', 'wp-ai-agent-plugin')]);
-        }
-
-        try {
-            $this->logger->info("Generate request: mode=$mode, prompt=" . substr($prompt, 0, 50));
-
-            // Process through agent pipeline based on mode.
-            $result = $this->process_agent_pipeline($prompt, $mode);
-
-            wp_send_json_success($result);
-        } catch (\Exception $e) {
-            $this->logger->error('Generate failed: ' . $e->getMessage());
-            wp_send_json_error(['message' => $e->getMessage()]);
-        }
-    }
-
-    /**
-     * Handle export request.
-     *
-     * @since 1.0.0
-     */
-    public function handle_export(): void {
-        check_ajax_referer('wp_ai_agent_nonce', 'nonce');
-
-        if (!current_user_can('manage_options')) {
-            wp_send_json_error(['message' => __('Unauthorized', 'wp-ai-agent-plugin')]);
-        }
-
-        $code = wp_unslash($_POST['code'] ?? '');
-        $file_type = sanitize_text_field($_POST['file_type'] ?? 'php');
-
-        if (empty($code)) {
-            wp_send_json_error(['message' => __('No code to export', 'wp-ai-agent-plugin')]);
-        }
-
-        try {
-            $exporter = new Export\Code_Exporter();
-            $file_path = $exporter->export($code, $file_type);
-
-            $this->logger->info("Code exported: $file_path");
-
-            wp_send_json_success([
-                'file_path' => $file_path,
-                'download_url' => wp_get_attachment_url($file_path),
-            ]);
-        } catch (\Exception $e) {
-            $this->logger->error('Export failed: ' . $e->getMessage());
-            wp_send_json_error(['message' => $e->getMessage()]);
-        }
-    }
-
-    /**
-     * Handle get logs request.
-     *
-     * @since 1.0.0
-     */
-    public function handle_get_logs(): void {
-        check_ajax_referer('wp_ai_agent_nonce', 'nonce');
-
-        if (!current_user_can('manage_options')) {
-            wp_send_json_error(['message' => __('Unauthorized', 'wp-ai-agent-plugin')]);
-        }
-
-        $limit = absint($_GET['limit'] ?? 100);
-        $level = sanitize_text_field($_GET['level'] ?? 'info');
-
-        try {
-            $logs = $this->logger->get_logs($limit, $level);
-            wp_send_json_success(['logs' => $logs]);
-        } catch (\Exception $e) {
-            wp_send_json_error(['message' => $e->getMessage()]);
-        }
-    }
-
-    /**
-     * Process input through agent pipeline.
-     *
      * @param string $prompt User prompt.
-     * @param string $mode   Processing mode.
-     * @return array Results from pipeline.
+     * @param string $model  Model name.
+     * @param string $mode   Generation mode.
+     * @return array Generation results.
+     * @throws \Exception If generation fails.
      */
-    private function process_agent_pipeline(string $prompt, string $mode): array {
-        $results = [
-            'planner' => null,
-            'designer' => null,
-            'developer' => null,
-            'tester' => null,
-            'self_healing' => null,
-            'code' => '',
-            'files' => [],
-            'logs' => [],
-        ];
+    public function handle_generation( string $prompt, string $model, string $mode ): array {
+        $this->logger->info( 'Starting code generation for: ' . substr( $prompt, 0, 50 ) . '...' );
 
-        // Planner Agent - analyze and break down.
-        if ($this->agents['planner'] instanceof Agent) {
-            $this->logger->info('Planner Agent processing...');
-            $results['planner'] = $this->agents['planner']->process($prompt);
-            $results['logs'][] = 'Planner: Analysis complete';
-        }
+        $results = array(
+            'prompt'    => $prompt,
+            'model'     => $model,
+            'mode'      => $mode,
+            'steps'     => array(),
+            'code'      => '',
+            'files'     => array(),
+            'logs'      => array(),
+        );
 
-        // Designer Agent - generate design.
-        if (in_array($mode, ['design', 'full'], true) && $this->agents['designer'] instanceof Agent) {
-            $this->logger->info('Designer Agent processing...');
-            $input = $prompt;
-            if ($results['planner']) {
-                $input .= ' Architecture: ' . json_encode($results['planner']);
+        try {
+            // Step 1: Planner Agent.
+            $planner_result = $this->agents['planner']->process( $prompt );
+            $results['steps'][] = array(
+                'agent'   => 'planner',
+                'status'  => 'completed',
+                'result'  => $planner_result,
+            );
+            $this->logger->info( 'Planner Agent completed' );
+
+            // Step 2: Designer Agent.
+            $designer_result = $this->agents['designer']->process( $planner_result );
+            $results['steps'][] = array(
+                'agent'   => 'designer',
+                'status'  => 'completed',
+                'result'  => $designer_result,
+            );
+            $this->logger->info( 'Designer Agent completed' );
+
+            // Step 3: Developer Agent.
+            $developer_result = $this->agents['developer']->process( $designer_result );
+            $results['steps'][] = array(
+                'agent'   => 'developer',
+                'status'  => 'completed',
+                'result'  => $developer_result,
+            );
+            $results['code'] = $developer_result['php'] ?? '';
+            $this->logger->info( 'Developer Agent completed' );
+
+            // Step 4: Tester Agent.
+            $tester_result = $this->agents['tester']->process( $results['code'] );
+            $results['steps'][] = array(
+                'agent'   => 'tester',
+                'status'  => 'completed',
+                'result'  => $tester_result,
+            );
+            $this->logger->info( 'Tester Agent completed' );
+
+            // Step 5: Self-Healing Agent (if bugs found).
+            if ( ! empty( $tester_result['bugs'] ) ) {
+                $healing_result = $this->agents['self_healing']->process( $tester_result );
+                $results['steps'][] = array(
+                    'agent'   => 'self_healing',
+                    'status'  => 'completed',
+                    'result'  => $healing_result,
+                );
+                $results['code'] = $healing_result['fixed_code'] ?? $results['code'];
+                $this->logger->info( 'Self-Healing Agent completed' );
             }
-            $results['designer'] = $this->agents['designer']->process($input);
-            $results['logs'][] = 'Designer: Design complete';
-        }
 
-        // Developer Agent - generate code.
-        if (in_array($mode, ['development', 'full'], true) && $this->agents['developer'] instanceof Agent) {
-            $this->logger->info('Developer Agent processing...');
-            $input = $prompt;
-            if ($results['designer']) {
-                $input .= ' Design: ' . json_encode($results['designer']);
-            }
-            $results['developer'] = $this->agents['developer']->process($input);
-            $results['code'] = $results['developer']['code'] ?? '';
-            $results['files'] = $results['developer']['files'] ?? [];
-            $results['logs'][] = 'Developer: Code generation complete';
-        }
+            // Store in database.
+            $this->store_request( $prompt, $results['code'], $model, $mode );
 
-        // Tester Agent - validate code.
-        if (!empty($results['code']) && $this->agents['tester'] instanceof Agent) {
-            $this->logger->info('Tester Agent processing...');
-            $results['tester'] = $this->agents['tester']->process($results['code']);
-            $results['logs'][] = 'Tester: Validation complete';
-        }
+            $results['success'] = true;
+            $results['message'] = __( 'Code generation completed successfully', 'wp-ai-agent-plugin' );
 
-        // Self-Healing Agent - fix issues if found.
-        if (!empty($results['tester']['errors']) && $this->agents['self_healing'] instanceof Agent) {
-            $this->logger->info('Self-Healing Agent processing...');
-            $results['self_healing'] = $this->agents['self_healing']->process(json_encode($results['tester']));
-            if (!empty($results['self_healing']['fixed_code'])) {
-                $results['code'] = $results['self_healing']['fixed_code'];
-            }
-            $results['logs'][] = 'Self-Healing: Optimization complete';
+        } catch ( \Exception $e ) {
+            $this->logger->error( 'Generation failed: ' . $e->getMessage() );
+            $results['success'] = false;
+            $results['message'] = $e->getMessage();
         }
 
         return $results;
+    }
+
+    /**
+     * Store request in database.
+     *
+     * @since 1.0.0
+     * @param string $request  Request text.
+     * @param string $response Response code.
+     * @param string $model    Model name.
+     * @param string $mode     Generation mode.
+     * @return void
+     */
+    private function store_request( string $request, string $response, string $model, string $mode ): void {
+        global $wpdb;
+
+        $table_name = $wpdb->prefix . 'ai_requests';
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+        $wpdb->insert(
+            $table_name,
+            array(
+                'user_id'        => get_current_user_id(),
+                'request_text'   => wp_slash( $request ),
+                'response_text'  => wp_slash( $response ),
+                'model_name'     => sanitize_key( $model ),
+                'status'         => 'completed',
+                'agent_type'     => sanitize_key( $mode ),
+                'generated_code' => wp_slash( $response ),
+                'created_at'     => current_time( 'mysql' ),
+            ),
+            array( '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
+        );
     }
 }

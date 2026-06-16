@@ -1,267 +1,290 @@
 <?php
 /**
- * Class REST_API
+ * REST API class.
  *
- * Registers and handles REST API endpoints for the plugin.
+ * Registers and handles REST API endpoints.
  *
- * @package WP_AIAgent_Plugin
+ * @package WPAIAgent
  * @since 1.0.0
  */
 
 namespace WPAIAgent;
 
-use WPAIAgent\AI\Phi3_Connector;
-use WPAIAgent\Agents\Agent;
 use WPAIAgent\Logs\Logger;
+use WPAIAgent\AI\Phi3_Connector;
+use WPAIAgent\Export\Code_Exporter;
 use WP_REST_Request;
 use WP_REST_Response;
-use WP_Error;
 
 /**
  * Class REST_API
+ *
+ * Manages REST API routes for the plugin.
  */
 class REST_API {
-    /**
-     * AI Connector instance.
-     *
-     * @var Phi3_Connector
-     */
-    private Phi3_Connector $ai_connector;
-
-    /**
-     * Array of agents.
-     *
-     * @var array
-     */
-    private array $agents;
 
     /**
      * Logger instance.
      *
+     * @since 1.0.0
      * @var Logger
      */
     private Logger $logger;
 
     /**
-     * Namespace for REST routes.
+     * AI Connector instance.
      *
-     * @var string
+     * @since 1.0.0
+     * @var Phi3_Connector
      */
-    private string $namespace = 'wp-ai-agent/v1';
+    private Phi3_Connector $ai_connector;
+
+    /**
+     * Registered agents.
+     *
+     * @since 1.0.0
+     * @var array
+     */
+    private array $agents;
 
     /**
      * Constructor.
      *
-     * @param Phi3_Connector $ai_connector AI connector instance.
-     * @param array          $agents       Array of agent instances.
-     * @param Logger         $logger       Logger instance.
+     * @since 1.0.0
+     * @param Logger         $logger    Logger instance.
+     * @param Phi3_Connector $connector AI Connector instance.
+     * @param array          $agents    Registered agents.
      */
-    public function __construct(Phi3_Connector $ai_connector, array $agents, Logger $logger) {
-        $this->ai_connector = $ai_connector;
-        $this->agents = $agents;
-        $this->logger = $logger;
+    public function __construct( Logger $logger, Phi3_Connector $connector, array $agents ) {
+        $this->logger       = $logger;
+        $this->ai_connector = $connector;
+        $this->agents       = $agents;
     }
 
     /**
      * Register REST API routes.
      *
      * @since 1.0.0
+     * @return void
      */
     public function register_routes(): void {
-        register_rest_route($this->namespace, '/generate', [
-            'methods'             => 'POST',
-            'callback'            => [$this, 'handle_generate'],
-            'permission_callback' => [$this, 'check_permission'],
-        ]);
+        // Generate endpoint.
+        register_rest_route(
+            'wp-ai-agent/v1',
+            '/generate',
+            array(
+                'methods'             => 'POST',
+                'callback'            => array( $this, 'handle_generate' ),
+                'permission_callback' => array( $this, 'check_permission' ),
+                'args'                => array(
+                    'prompt' => array(
+                        'required'          => true,
+                        'type'              => 'string',
+                        'sanitize_callback' => 'sanitize_textarea_field',
+                    ),
+                    'model'  => array(
+                        'required'          => false,
+                        'type'              => 'string',
+                        'default'           => 'phi3',
+                        'sanitize_callback' => 'sanitize_key',
+                    ),
+                    'mode'   => array(
+                        'required'          => false,
+                        'type'              => 'string',
+                        'default'           => 'full',
+                        'sanitize_callback' => 'sanitize_key',
+                    ),
+                ),
+            )
+        );
 
-        register_rest_route($this->namespace, '/status', [
-            'methods'             => 'GET',
-            'callback'            => [$this, 'get_status'],
-            'permission_callback' => [$this, 'check_permission'],
-        ]);
+        // Status endpoint.
+        register_rest_route(
+            'wp-ai-agent/v1',
+            '/status',
+            array(
+                'methods'             => 'GET',
+                'callback'            => array( $this, 'get_status' ),
+                'permission_callback' => array( $this, 'check_permission' ),
+            )
+        );
 
-        register_rest_route($this->namespace, '/export', [
-            'methods'             => 'POST',
-            'callback'            => [$this, 'handle_export'],
-            'permission_callback' => [$this, 'check_permission'],
-        ]);
+        // Export endpoint.
+        register_rest_route(
+            'wp-ai-agent/v1',
+            '/export',
+            array(
+                'methods'             => 'POST',
+                'callback'            => array( $this, 'handle_export' ),
+                'permission_callback' => array( $this, 'check_permission' ),
+            )
+        );
 
-        register_rest_route($this->namespace, '/logs', [
-            'methods'             => 'GET',
-            'callback'            => [$this, 'get_logs'],
-            'permission_callback' => [$this, 'check_permission'],
-        ]);
+        // Logs endpoint.
+        register_rest_route(
+            'wp-ai-agent/v1',
+            '/logs',
+            array(
+                'methods'             => 'GET',
+                'callback'            => array( $this, 'get_logs' ),
+                'permission_callback' => array( $this, 'check_permission' ),
+            )
+        );
 
-        register_rest_route($this->namespace, '/test-connection', [
-            'methods'             => 'GET',
-            'callback'            => [$this, 'test_phi3_connection'],
-            'permission_callback' => [$this, 'check_permission'],
-        ]);
+        // Test connection endpoint.
+        register_rest_route(
+            'wp-ai-agent/v1',
+            '/test-connection',
+            array(
+                'methods'             => 'GET',
+                'callback'            => array( $this, 'test_phi3_connection' ),
+                'permission_callback' => array( $this, 'check_permission' ),
+            )
+        );
     }
 
     /**
-     * Check permissions for REST API requests.
+     * Check user permission.
      *
-     * @return bool|WP_Error True if user has permission, WP_Error otherwise.
+     * @since 1.0.0
+     * @return bool True if user has permission.
      */
-    public function check_permission(): bool|WP_Error {
-        if (!current_user_can('manage_options')) {
-            return new WP_Error(
-                'rest_forbidden',
-                __('You do not have permission to access this endpoint.', 'wp-ai-agent-plugin'),
-                ['status' => 403]
-            );
-        }
-
-        return true;
+    public function check_permission(): bool {
+        return current_user_can( 'manage_options' );
     }
 
     /**
-     * Handle generate request.
+     * Handle code generation request.
      *
+     * @since 1.0.0
      * @param WP_REST_Request $request Request object.
      * @return WP_REST_Response Response object.
      */
-    public function handle_generate(WP_REST_Request $request): WP_REST_Response {
-        $prompt = sanitize_text_field($request->get_param('prompt'));
-        $model = sanitize_text_field($request->get_param('model') ?? 'phi3');
-        $mode = sanitize_text_field($request->get_param('mode') ?? 'full');
-
-        if (empty($prompt)) {
-            return rest_ensure_response([
-                'success' => false,
-                'error'   => __('Prompt is required', 'wp-ai-agent-plugin'),
-            ]);
-        }
-
+    public function handle_generate( WP_REST_Request $request ): WP_REST_Response {
         try {
-            $this->logger->info("REST Generate request: mode=$mode");
+            $prompt = $request->get_param( 'prompt' );
+            $model  = $request->get_param( 'model' ) ?: 'phi3';
+            $mode   = $request->get_param( 'mode' ) ?: 'full';
 
-            // Process through agent pipeline.
-            $ajax_handler = new Ajax_Handler($this->ai_connector, $this->agents, $this->logger);
-            
-            // Use reflection to call private method.
-            $reflection = new \ReflectionClass($ajax_handler);
-            $method = $reflection->getMethod('process_agent_pipeline');
-            $method->setAccessible(true);
-            $result = $method->invoke($ajax_handler, $prompt, $mode);
+            $ajax_handler = new AJAX_Handler( $this->logger, $this->ai_connector, $this->agents );
+            $result       = $ajax_handler->handle_generation( $prompt, $model, $mode );
 
-            return rest_ensure_response([
-                'success' => true,
-                'data'    => $result,
-                'message' => __('Generation completed successfully', 'wp-ai-agent-plugin'),
-            ]);
-        } catch (\Exception $e) {
-            $this->logger->error('REST Generate failed: ' . $e->getMessage());
-            
-            return rest_ensure_response([
-                'success' => false,
-                'error'   => $e->getMessage(),
-            ]);
+            if ( $result['success'] ) {
+                return new WP_REST_Response( $result, 200 );
+            } else {
+                return new WP_REST_Response( $result, 400 );
+            }
+        } catch ( \Exception $e ) {
+            $this->logger->error( 'REST generate failed: ' . $e->getMessage() );
+            return new WP_REST_Response(
+                array(
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                ),
+                500
+            );
         }
     }
 
     /**
      * Get system status.
      *
+     * @since 1.0.0
      * @return WP_REST_Response Response object.
      */
     public function get_status(): WP_REST_Response {
-        $status = [
+        $status = array(
+            'plugin_version' => WP_AI_AGENT_VERSION,
             'ollama_connected' => $this->ai_connector->test_connection(),
-            'model'            => $this->ai_connector->get_model_name(),
-            'max_tokens'       => $this->ai_connector->get_max_tokens(),
-            'agents'           => [],
-            'version'          => WP_AI_AGENT_PLUGIN_VERSION,
-        ];
+            'model'          => $this->ai_connector->get_model_name(),
+            'agents'         => array_keys( $this->agents ),
+            'cache_enabled'  => get_option( 'wp_ai_agent_cache_enabled', true ),
+        );
 
-        foreach ($this->agents as $name => $agent) {
-            $status['agents'][$name] = $agent->get_name();
-        }
-
-        return rest_ensure_response([
-            'success' => true,
-            'data'    => $status,
-        ]);
+        return new WP_REST_Response( $status, 200 );
     }
 
     /**
      * Handle export request.
      *
+     * @since 1.0.0
      * @param WP_REST_Request $request Request object.
      * @return WP_REST_Response Response object.
      */
-    public function handle_export(WP_REST_Request $request): WP_REST_Response {
-        $code = wp_unslash($request->get_param('code'));
-        $file_type = sanitize_text_field($request->get_param('file_type') ?? 'php');
-
-        if (empty($code)) {
-            return rest_ensure_response([
-                'success' => false,
-                'error'   => __('No code to export', 'wp-ai-agent-plugin'),
-            ]);
-        }
-
+    public function handle_export( WP_REST_Request $request ): WP_REST_Response {
         try {
-            $exporter = new Export\Code_Exporter();
-            $file_path = $exporter->export($code, $file_type);
+            $code = $request->get_param( 'code' );
+            $format = $request->get_param( 'format' ) ?: 'zip';
 
-            $this->logger->info("REST Code exported: $file_path");
+            $exporter = new Code_Exporter();
 
-            return rest_ensure_response([
-                'success'      => true,
-                'file_path'    => $file_path,
-                'download_url' => content_url($file_path),
-            ]);
-        } catch (\Exception $e) {
-            $this->logger->error('REST Export failed: ' . $e->getMessage());
-            
-            return rest_ensure_response([
-                'success' => false,
-                'error'   => $e->getMessage(),
-            ]);
+            if ( 'zip' === $format ) {
+                $zip_path = $exporter->export_to_zip( $code );
+                return new WP_REST_Response(
+                    array(
+                        'success' => true,
+                        'path'    => $zip_path,
+                    ),
+                    200
+                );
+            } else {
+                return new WP_REST_Response(
+                    array(
+                        'success' => true,
+                        'code'    => $code,
+                    ),
+                    200
+                );
+            }
+        } catch ( \Exception $e ) {
+            return new WP_REST_Response(
+                array(
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                ),
+                500
+            );
         }
     }
 
     /**
      * Get logs.
      *
+     * @since 1.0.0
      * @param WP_REST_Request $request Request object.
      * @return WP_REST_Response Response object.
      */
-    public function get_logs(WP_REST_Request $request): WP_REST_Response {
-        $limit = absint($request->get_param('limit') ?? 100);
-        $level = sanitize_text_field($request->get_param('level') ?? 'info');
+    public function get_logs( WP_REST_Request $request ): WP_REST_Response {
+        $limit  = $request->get_param( 'limit' ) ?: 100;
+        $level  = $request->get_param( 'level' );
 
-        try {
-            $logs = $this->logger->get_logs($limit, $level);
-            
-            return rest_ensure_response([
+        $logs = $this->logger->get_logs( intval( $limit ), $level );
+
+        return new WP_REST_Response(
+            array(
                 'success' => true,
                 'logs'    => $logs,
-            ]);
-        } catch (\Exception $e) {
-            return rest_ensure_response([
-                'success' => false,
-                'error'   => $e->getMessage(),
-            ]);
-        }
+            ),
+            200
+        );
     }
 
     /**
      * Test Phi-3 connection.
      *
+     * @since 1.0.0
      * @return WP_REST_Response Response object.
      */
     public function test_phi3_connection(): WP_REST_Response {
         $connected = $this->ai_connector->test_connection();
 
-        return rest_ensure_response([
-            'success'   => $connected,
-            'connected' => $connected,
-            'message'   => $connected 
-                ? __('Connected to Ollama API successfully', 'wp-ai-agent-plugin')
-                : __('Failed to connect to Ollama API', 'wp-ai-agent-plugin'),
-        ]);
+        return new WP_REST_Response(
+            array(
+                'success'   => $connected,
+                'connected' => $connected,
+                'model'     => $this->ai_connector->get_model_name(),
+            ),
+            $connected ? 200 : 503
+        );
     }
 }

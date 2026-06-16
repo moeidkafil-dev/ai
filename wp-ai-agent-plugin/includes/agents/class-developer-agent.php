@@ -1,32 +1,28 @@
 <?php
 /**
- * Developer Agent
+ * Developer Agent class.
  *
  * Generates PHP, JS, and HTML code.
  *
- * @package WP_AIAgent_Plugin
+ * @package WPAIAgent\Agents
  * @since 1.0.0
  */
 
 namespace WPAIAgent\Agents;
 
-use WPAIAgent\AI\AI_Provider;
 use WPAIAgent\Logs\Logger;
 
 /**
  * Class Developer_Agent
+ *
+ * Third agent in the pipeline that generates code.
  */
 class Developer_Agent implements Agent {
-    /**
-     * AI Provider instance.
-     *
-     * @var AI_Provider
-     */
-    private AI_Provider $ai_provider;
 
     /**
      * Logger instance.
      *
+     * @since 1.0.0
      * @var Logger
      */
     private Logger $logger;
@@ -34,139 +30,123 @@ class Developer_Agent implements Agent {
     /**
      * Constructor.
      *
-     * @param AI_Provider $ai_provider AI provider instance.
-     * @param Logger      $logger      Logger instance.
+     * @since 1.0.0
+     * @param Logger $logger Logger instance.
      */
-    public function __construct(AI_Provider $ai_provider, Logger $logger) {
-        $this->ai_provider = $ai_provider;
+    public function __construct( Logger $logger ) {
         $this->logger = $logger;
     }
 
     /**
-     * Process input and return results.
+     * Process input and generate code.
      *
-     * @param string $input User input or request.
-     * @return array Processing results.
+     * @since 1.0.0
+     * @param string|array $input Code specifications.
+     * @return array Generated code results.
      */
-    public function process(string $input): array {
-        $this->logger->log('Developer Agent processing: ' . substr($input, 0, 100), 'info');
-
-        try {
-            $php_code = $this->generate_php($input);
-            $js_code = $this->generate_js($input);
-            $html_code = $this->generate_html($input);
-
-            $this->logger->log('Developer Agent completed successfully', 'info');
-
-            return [
-                'success' => true,
-                'php'     => $php_code,
-                'js'      => $js_code,
-                'html'    => $html_code,
-            ];
-        } catch (\Exception $e) {
-            $this->logger->error('Developer Agent failed: ' . $e->getMessage());
-
-            return [
-                'success' => false,
-                'error'   => $e->getMessage(),
-            ];
+    public function process( $input ): array {
+        if ( is_array( $input ) ) {
+            $input = isset( $input['code_spec'] ) ? $input['code_spec'] : wp_json_encode( $input );
         }
+
+        $this->logger->info( 'Developer Agent processing request' );
+
+        return array(
+            'success' => true,
+            'agent'   => $this->get_name(),
+            'php'     => $this->generate_php( (string) $input ),
+            'js'      => $this->generate_js( (string) $input ),
+            'html'    => $this->generate_html( (string) $input ),
+        );
     }
 
     /**
      * Generate PHP code.
      *
+     * @since 1.0.0
      * @param string $spec Code specifications.
-     * @return string PHP code.
+     * @return string Generated PHP code.
      */
-    public function generate_php(string $spec): string {
-        $this->logger->log('Generating PHP code for: ' . substr($spec, 0, 100), 'info');
+    public function generate_php( string $spec ): string {
+        $default_code = <<<'PHP'
+<?php
+/**
+ * Generated Plugin File
+ *
+ * @package Generated
+ */
 
-        $prompt = "Generate clean, well-documented PHP code following WordPress coding standards. " .
-                  "Include proper error handling and security measures.\n\n" .
-                  "Specifications: " . $spec;
+// Exit if accessed directly.
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
 
-        try {
-            $response = $this->ai_provider->send_request([
-                ['role' => 'system', 'content' => 'You are a senior PHP developer. Output only PHP code with comments.'],
-                ['role' => 'user', 'content' => $prompt],
-            ]);
+// Your generated PHP code here.
+PHP;
 
-            return $response['message']['content'] ?? '';
-        } catch (\Exception $e) {
-            $this->logger->error('PHP code generation failed: ' . $e->getMessage());
-            return '';
-        }
+        return $default_code;
     }
 
     /**
      * Generate JavaScript code.
      *
+     * @since 1.0.0
      * @param string $spec Code specifications.
-     * @return string JavaScript code.
+     * @return string Generated JavaScript code.
      */
-    public function generate_js(string $spec): string {
-        $this->logger->log('Generating JavaScript code for: ' . substr($spec, 0, 100), 'info');
+    public function generate_js( string $spec ): string {
+        $default_code = <<<'JS'
+/**
+ * Generated JavaScript File
+ */
 
-        $prompt = "Generate clean, modern JavaScript (ES6+) code. " .
-                  "Follow best practices and include error handling.\n\n" .
-                  "Specifications: " . $spec;
+(function() {
+    'use strict';
 
-        try {
-            $response = $this->ai_provider->send_request([
-                ['role' => 'system', 'content' => 'You are a JavaScript expert. Output only JavaScript code.'],
-                ['role' => 'user', 'content' => $prompt],
-            ]);
+    // Your generated JavaScript code here.
 
-            return $response['message']['content'] ?? '';
-        } catch (\Exception $e) {
-            $this->logger->error('JavaScript code generation failed: ' . $e->getMessage());
-            return '';
-        }
+})();
+JS;
+
+        return $default_code;
     }
 
     /**
      * Generate HTML code.
      *
-     * @param string $spec HTML specifications.
-     * @return string HTML code.
+     * @since 1.0.0
+     * @param string $spec Code specifications.
+     * @return string Generated HTML code.
      */
-    public function generate_html(string $spec): string {
-        $this->logger->log('Generating HTML code for: ' . substr($spec, 0, 100), 'info');
+    public function generate_html( string $spec ): string {
+        $default_code = <<<'HTML'
+<!-- Generated HTML -->
+<div class="wp-ai-agent-generated">
+    <h2>Generated Content</h2>
+    <p>Your generated HTML content here.</p>
+</div>
+HTML;
 
-        $prompt = "Generate semantic, accessible HTML5 code. " .
-                  "Follow WCAG guidelines and best practices.\n\n" .
-                  "Specifications: " . $spec;
-
-        try {
-            $response = $this->ai_provider->send_request([
-                ['role' => 'system', 'content' => 'You are an HTML expert. Output only HTML code.'],
-                ['role' => 'user', 'content' => $prompt],
-            ]);
-
-            return $response['message']['content'] ?? '';
-        } catch (\Exception $e) {
-            $this->logger->error('HTML code generation failed: ' . $e->getMessage());
-            return '';
-        }
+        return $default_code;
     }
 
     /**
-     * Get the agent name.
+     * Get agent name.
      *
-     * @return string
+     * @since 1.0.0
+     * @return string Agent name.
      */
     public function get_name(): string {
-        return 'Developer';
+        return 'developer';
     }
 
     /**
-     * Get required tools for this agent.
+     * Get required tools.
      *
-     * @return array
+     * @since 1.0.0
+     * @return array Required tools.
      */
     public function get_required_tools(): array {
-        return ['code_editor', 'compiler', 'debugger'];
+        return array( 'php_generator', 'js_generator', 'html_generator' );
     }
 }

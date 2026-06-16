@@ -6,6 +6,6 @@
 .DS_Store
 *.sql
 *.cache
-.env
-.phpunit.result.cache
+.phpcs.xml.cache
 coverage/
+tests/phpunit/output.log

@@ -1,10 +1,10 @@
 <?php
 /**
- * Phi-3 Connector for Ollama API
+ * Phi-3 Connector class.
  *
- * Handles communication with the local Ollama API running Phi-3 model.
+ * Handles communication with the Ollama API for Phi-3 model.
  *
- * @package WP_AIAgent_Plugin
+ * @package WPAIAgent\AI
  * @since 1.0.0
  */
 
@@ -14,37 +14,39 @@ use WPAIAgent\Logs\Logger;
 
 /**
  * Class Phi3_Connector
+ *
+ * Connects to Ollama API for Phi-3 model interactions.
  */
 class Phi3_Connector implements AI_Provider {
-    /**
-     * Default API URL for Ollama.
-     */
-    private const DEFAULT_API_URL = 'http://localhost:11434/api';
 
     /**
-     * API URL.
+     * Default API URL.
      *
+     * @since 1.0.0
      * @var string
      */
-    private string $api_url;
+    private string $api_url = 'http://localhost:11434/api';
 
     /**
      * Model name.
      *
+     * @since 1.0.0
      * @var string
      */
-    private string $model_name;
+    private string $model_name = 'phi3';
 
     /**
      * Request timeout in seconds.
      *
+     * @since 1.0.0
      * @var int
      */
-    private int $timeout;
+    private int $timeout = 300;
 
     /**
-     * Last response received.
+     * Last response from API.
      *
+     * @since 1.0.0
      * @var array|null
      */
     private ?array $last_response = null;
@@ -52,180 +54,211 @@ class Phi3_Connector implements AI_Provider {
     /**
      * Logger instance.
      *
-     * @var Logger|null
+     * @since 1.0.0
+     * @var Logger
      */
-    private ?Logger $logger = null;
+    private Logger $logger;
 
     /**
      * Constructor.
      *
-     * @param string $model  Model name.
-     * @param array  $config Configuration options.
+     * @since 1.0.0
+     * @param string      $model  Model name.
+     * @param array|null  $config Configuration options.
      */
-    public function __construct(string $model = 'phi3', array $config = []) {
+    public function __construct( string $model = 'phi3', ?array $config = array() ) {
         $this->model_name = $model;
-        $this->api_url = $config['api_url'] ?? self::DEFAULT_API_URL;
-        $this->timeout = $config['timeout'] ?? 300;
+        $this->logger     = new Logger();
 
-        if (isset($config['logger']) && $config['logger'] instanceof Logger) {
-            $this->logger = $config['logger'];
+        if ( isset( $config['url'] ) ) {
+            $this->api_url = trailingslashit( esc_url_raw( $config['url'] ) ) . 'api';
+        }
+
+        if ( isset( $config['timeout'] ) ) {
+            $this->timeout = intval( $config['timeout'] );
         }
     }
 
     /**
      * Send a request to the AI model.
      *
-     * @param array $messages Array of message objects with role and content.
-     * @param array $options  Additional options for the request.
+     * @since 1.0.0
+     * @param array $messages Array of message objects.
+     * @param array $options  Additional options.
      * @return array Response from the AI model.
+     * @throws \Exception If API request fails.
      */
-    public function send_request(array $messages, array $options = []): array {
-        $endpoint = $this->api_url . '/chat';
+    public function send_request( array $messages, array $options = array() ): array {
+        $cache_key = 'wp_ai_agent_response_' . md5( wp_json_encode( $messages ) );
 
-        $payload = [
+        // Check cache if enabled.
+        if ( get_option( 'wp_ai_agent_cache_enabled', true ) ) {
+            $cached = get_transient( $cache_key );
+            if ( false !== $cached ) {
+                $this->logger->debug( 'Cache hit for request' );
+                return $cached;
+            }
+        }
+
+        $payload = array(
             'model'    => $this->model_name,
             'messages' => $messages,
             'stream'   => false,
-            'options'  => [
+            'options'  => array(
                 'temperature' => $options['temperature'] ?? 0.7,
                 'top_p'       => $options['top_p'] ?? 0.9,
-                'num_predict' => $options['max_tokens'] ?? $this->get_max_tokens(),
-            ],
-        ];
+                'num_predict' => $options['max_tokens'] ?? 2048,
+            ),
+        );
 
-        if ($this->logger) {
-            $this->logger->debug('Sending request to Phi-3: ' . json_encode($payload));
+        $response = wp_remote_post(
+            $this->api_url . '/chat',
+            array(
+                'headers'     => array(
+                    'Content-Type' => 'application/json',
+                ),
+                'body'        => wp_json_encode( $payload ),
+                'timeout'     => $this->timeout,
+                'blocking'    => true,
+                'sslverify'   => false,
+            )
+        );
+
+        if ( is_wp_error( $response ) ) {
+            $error_message = $response->get_error_message();
+            $this->logger->error( 'API request failed: ' . $error_message );
+            throw new \Exception( __( 'Failed to connect to AI service: ', 'wp-ai-agent-plugin' ) . $error_message );
         }
 
-        $response = $this->make_request($endpoint, $payload);
+        $status_code = wp_remote_retrieve_response_code( $response );
+        $body        = wp_remote_retrieve_body( $response );
 
-        $this->last_response = $response;
-
-        if ($this->logger) {
-            $this->logger->debug('Received response from Phi-3');
+        if ( 200 !== $status_code ) {
+            $this->logger->error( 'API returned status code: ' . $status_code );
+            throw new \Exception( __( 'AI service returned error code: ', 'wp-ai-agent-plugin' ) . $status_code );
         }
 
-        return $response;
+        $data = json_decode( $body, true );
+
+        if ( JSON_ERROR_NONE !== json_last_error() ) {
+            $this->logger->error( 'Invalid JSON response: ' . json_last_error_msg() );
+            throw new \Exception( __( 'Invalid response from AI service', 'wp-ai-agent-plugin' ) );
+        }
+
+        $this->last_response = $data;
+
+        // Cache successful response.
+        if ( get_option( 'wp_ai_agent_cache_enabled', true ) ) {
+            $cache_duration = get_option( 'wp_ai_agent_cache_duration', 86400 );
+            set_transient( $cache_key, $data, $cache_duration );
+        }
+
+        return $data;
     }
 
     /**
      * Stream a request to the AI model.
      *
-     * @param array $messages Array of message objects with role and content.
-     * @return \Generator Yields response chunks.
+     * @since 1.0.0
+     * @param array $messages Array of message objects.
+     * @return \Generator Streaming response.
      */
-    public function stream_request(array $messages): \Generator {
-        $endpoint = $this->api_url . '/chat';
-
-        $payload = [
+    public function stream_request( array $messages ): \Generator {
+        $payload = array(
             'model'    => $this->model_name,
             'messages' => $messages,
             'stream'   => true,
-        ];
+        );
 
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $endpoint);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, $this->timeout);
+        $response = wp_remote_post(
+            $this->api_url . '/chat',
+            array(
+                'headers'     => array(
+                    'Content-Type' => 'application/json',
+                ),
+                'body'        => wp_json_encode( $payload ),
+                'timeout'     => $this->timeout,
+                'blocking'    => false,
+                'sslverify'   => false,
+            )
+        );
 
-        // Write function to handle streaming.
-        $buffer = '';
-        curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($curl, $data) use (&$buffer) {
-            $buffer .= $data;
-            
-            // Process complete lines.
-            while (($pos = strpos($buffer, "\n")) !== false) {
-                $line = substr($buffer, 0, $pos);
-                $buffer = substr($buffer, $pos + 1);
-                
-                if (!empty(trim($line))) {
-                    $json_data = json_decode($line, true);
-                    if ($json_data && isset($json_data['message'])) {
-                        yield $json_data;
-                    }
-                }
-            }
-            
-            return strlen($data);
-        });
-
-        curl_exec($ch);
-        curl_close($ch);
-
-        // Process any remaining data.
-        if (!empty(trim($buffer))) {
-            $json_data = json_decode($buffer, true);
-            if ($json_data && isset($json_data['message'])) {
-                yield $json_data;
-            }
+        if ( is_wp_error( $response ) ) {
+            yield array( 'error' => $response->get_error_message() );
+            return;
         }
+
+        // Note: WordPress doesn't support streaming responses natively.
+        // This is a placeholder for future implementation.
+        yield array( 'message' => 'Streaming not fully supported yet' );
     }
 
     /**
-     * Generate code using the AI model.
+     * Generate code based on a prompt.
      *
+     * @since 1.0.0
      * @param string $prompt   The code generation prompt.
      * @param string $language Programming language.
      * @return string Generated code.
      */
-    public function generate_code(string $prompt, string $language = 'php'): string {
+    public function generate_code( string $prompt, string $language = 'php' ): string {
         $system_prompt = sprintf(
-            'You are an expert %s developer. Generate clean, well-documented code following best practices. Output only the code without explanations.',
-            $language
+            "You are an expert %s developer. Generate clean, well-documented code. Only output the code without explanations.",
+            ucfirst( $language )
         );
 
-        $messages = [
-            ['role' => 'system', 'content' => $system_prompt],
-            ['role' => 'user', 'content' => $prompt],
-        ];
+        $messages = array(
+            array(
+                'role'    => 'system',
+                'content' => $system_prompt,
+            ),
+            array(
+                'role'    => 'user',
+                'content' => $prompt,
+            ),
+        );
 
-        $response = $this->send_request($messages);
-
-        return $response['message']['content'] ?? '';
+        try {
+            $response = $this->send_request( $messages );
+            return $response['message']['content'] ?? '';
+        } catch ( \Exception $e ) {
+            $this->logger->error( 'Code generation failed: ' . $e->getMessage() );
+            return '';
+        }
     }
 
     /**
      * Test connection to Ollama API.
      *
-     * @return bool True if connection is successful.
+     * @since 1.0.0
+     * @return bool True if connection successful.
      */
     public function test_connection(): bool {
-        $endpoint = $this->api_url . '/tags';
+        try {
+            $response = wp_remote_get(
+                rtrim( $this->api_url, '/' ) . '/tags',
+                array(
+                    'timeout'   => 10,
+                    'sslverify' => false,
+                )
+            );
 
-        $response = wp_remote_get($endpoint, [
-            'timeout' => 10,
-        ]);
-
-        if (is_wp_error($response)) {
-            if ($this->logger) {
-                $this->logger->error('Connection test failed: ' . $response->get_error_message());
+            if ( is_wp_error( $response ) ) {
+                return false;
             }
+
+            $status_code = wp_remote_retrieve_response_code( $response );
+            return 200 === $status_code;
+        } catch ( \Exception $e ) {
             return false;
         }
-
-        $status_code = wp_remote_retrieve_response_code($response);
-
-        if ($status_code === 200) {
-            if ($this->logger) {
-                $this->logger->info('Ollama connection test successful');
-            }
-            return true;
-        }
-
-        if ($this->logger) {
-            $this->logger->error('Ollama connection test failed with status: ' . $status_code);
-        }
-
-        return false;
     }
 
     /**
      * Get the last response.
      *
-     * @return array|null
+     * @since 1.0.0
+     * @return array|null Last response data.
      */
     public function get_last_response(): ?array {
         return $this->last_response;
@@ -234,62 +267,20 @@ class Phi3_Connector implements AI_Provider {
     /**
      * Get the model name.
      *
-     * @return string
+     * @since 1.0.0
+     * @return string Model name.
      */
     public function get_model_name(): string {
         return $this->model_name;
     }
 
     /**
-     * Get the maximum tokens allowed.
+     * Get maximum tokens allowed.
      *
-     * @return int
+     * @since 1.0.0
+     * @return int Maximum tokens.
      */
     public function get_max_tokens(): int {
-        // Phi-3 context window varies by variant.
-        $token_limits = [
-            'phi3'        => 4096,
-            'phi3:mini'   => 4096,
-            'phi3:medium' => 4096,
-            'phi3:small'  => 4096,
-        ];
-
-        return $token_limits[$this->model_name] ?? 4096;
-    }
-
-    /**
-     * Make HTTP request to Ollama API.
-     *
-     * @param string $endpoint API endpoint.
-     * @param array  $payload  Request payload.
-     * @return array Response data.
-     */
-    private function make_request(string $endpoint, array $payload): array {
-        $response = wp_remote_post($endpoint, [
-            'body'    => json_encode($payload),
-            'headers' => [
-                'Content-Type' => 'application/json',
-            ],
-            'timeout' => $this->timeout,
-        ]);
-
-        if (is_wp_error($response)) {
-            throw new \Exception('API request failed: ' . $response->get_error_message());
-        }
-
-        $status_code = wp_remote_retrieve_response_code($response);
-
-        if ($status_code !== 200) {
-            throw new \Exception('API request failed with status: ' . $status_code);
-        }
-
-        $body = wp_remote_retrieve_body($response);
-        $data = json_decode($body, true);
-
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            throw new \Exception('Invalid JSON response from API');
-        }
-
-        return $data;
+        return 4096; // Phi-3 default max tokens.
     }
 }

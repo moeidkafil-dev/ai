@@ -1,143 +1,111 @@
 <?php
 /**
- * Admin page template for AI Agent Builder.
+ * Admin page template for WP AI Agent.
  *
- * @package WP_AIAgent_Plugin
+ * Displays the main AI Builder interface.
+ *
+ * @package WPAIAgent
  * @since 1.0.0
  */
 
-if (!defined('ABSPATH')) {
+// Exit if accessed directly.
+if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 ?>
 
 <div class="wrap wp-ai-agent-wrap">
-    <h1><?php echo esc_html(get_admin_page_title()); ?></h1>
-    
+    <h1><?php echo esc_html__( 'AI Agent Builder', 'wp-ai-agent-plugin' ); ?></h1>
+
     <div class="wp-ai-agent-container">
         <!-- Left panel: Input area -->
         <div class="wp-ai-agent-input-panel">
-            <h2><?php _e('Describe Your Website', 'wp-ai-agent-plugin'); ?></h2>
+            <h2><?php echo esc_html__( 'Enter Your Request', 'wp-ai-agent-plugin' ); ?></h2>
             
             <textarea 
                 id="ai-agent-prompt" 
-                placeholder="<?php esc_attr_e('Describe your website or plugin requirements...', 'wp-ai-agent-plugin'); ?>"
-                rows="8"></textarea>
+                placeholder="<?php echo esc_attr__( 'Describe your website or feature request...', 'wp-ai-agent-plugin' ); ?>"
+            ></textarea>
             
-            <div class="wp-ai-agent-options">
-                <div class="option-group">
-                    <label for="ai-model-select"><?php _e('AI Model', 'wp-ai-agent-plugin'); ?></label>
+            <button id="ai-agent-submit" class="button button-primary button-large">
+                <?php echo esc_html__( 'Generate Website', 'wp-ai-agent-plugin' ); ?>
+            </button>
+            
+            <div class="options">
+                <div>
+                    <label for="ai-model-select"><?php echo esc_html__( 'Model:', 'wp-ai-agent-plugin' ); ?></label>
                     <select id="ai-model-select">
-                        <option value="phi3"><?php _e('Phi-3', 'wp-ai-agent-plugin'); ?></option>
-                        <option value="phi3:mini"><?php _e('Phi-3 Mini', 'wp-ai-agent-plugin'); ?></option>
-                        <option value="phi3:medium"><?php _e('Phi-3 Medium', 'wp-ai-agent-plugin'); ?></option>
-                        <option value="phi3:small"><?php _e('Phi-3 Small', 'wp-ai-agent-plugin'); ?></option>
+                        <option value="phi3"><?php echo esc_html__( 'Phi-3', 'wp-ai-agent-plugin' ); ?></option>
+                        <option value="phi3:mini"><?php echo esc_html__( 'Phi-3 Mini', 'wp-ai-agent-plugin' ); ?></option>
+                        <option value="phi3:medium"><?php echo esc_html__( 'Phi-3 Medium', 'wp-ai-agent-plugin' ); ?></option>
                     </select>
                 </div>
                 
-                <div class="option-group">
-                    <label for="ai-mode-select"><?php _e('Mode', 'wp-ai-agent-plugin'); ?></label>
+                <div>
+                    <label for="ai-mode-select"><?php echo esc_html__( 'Mode:', 'wp-ai-agent-plugin' ); ?></label>
                     <select id="ai-mode-select">
-                        <option value="full"><?php _e('Full Stack', 'wp-ai-agent-plugin'); ?></option>
-                        <option value="design"><?php _e('Design Only', 'wp-ai-agent-plugin'); ?></option>
-                        <option value="development"><?php _e('Development', 'wp-ai-agent-plugin'); ?></option>
+                        <option value="design"><?php echo esc_html__( 'Design Only', 'wp-ai-agent-plugin' ); ?></option>
+                        <option value="development"><?php echo esc_html__( 'Development', 'wp-ai-agent-plugin' ); ?></option>
+                        <option value="full"><?php echo esc_html__( 'Full Stack', 'wp-ai-agent-plugin' ); ?></option>
                     </select>
                 </div>
             </div>
             
-            <button id="ai-agent-submit" class="button button-primary button-large">
-                <span class="dashicons dashicons-superhero"></span>
-                <?php _e('Generate Website', 'wp-ai-agent-plugin'); ?>
-            </button>
-            
-            <button id="ai-agent-clear" class="button button-secondary">
-                <?php _e('Clear', 'wp-ai-agent-plugin'); ?>
-            </button>
+            <p class="description">
+                <?php echo esc_html__( 'Tip: Press Ctrl+Enter to submit quickly', 'wp-ai-agent-plugin' ); ?>
+            </p>
         </div>
 
         <!-- Right panel: Output area -->
         <div class="wp-ai-agent-output-panel">
-            <h2><?php _e('Generated Result', 'wp-ai-agent-plugin'); ?></h2>
+            <h2><?php echo esc_html__( 'Generated Output', 'wp-ai-agent-plugin' ); ?></h2>
             
             <div id="ai-agent-response">
-                <div class="placeholder-message">
-                    <span class="dashicons dashicons-admin-code"></span>
-                    <p><?php _e('Your generated code will appear here', 'wp-ai-agent-plugin'); ?></p>
-                </div>
+                <p class="description">
+                    <?php echo esc_html__( 'Your generated code will appear here...', 'wp-ai-agent-plugin' ); ?>
+                </p>
             </div>
             
-            <div class="wp-ai-agent-actions" style="display: none;">
+            <div class="actions">
                 <button id="apply-code" class="button">
-                    <span class="dashicons dashicons-yes"></span>
-                    <?php _e('Apply Code', 'wp-ai-agent-plugin'); ?>
-                </button>
-                <button id="copy-code" class="button">
-                    <span class="dashicons dashicons-clipboard"></span>
-                    <?php _e('Copy', 'wp-ai-agent-plugin'); ?>
+                    <?php echo esc_html__( 'Apply Code', 'wp-ai-agent-plugin' ); ?>
                 </button>
                 <button id="export-code" class="button">
-                    <span class="dashicons dashicons-download"></span>
-                    <?php _e('Export', 'wp-ai-agent-plugin'); ?>
+                    <?php echo esc_html__( 'Export', 'wp-ai-agent-plugin' ); ?>
                 </button>
-                <button id="download-zip" class="button button-primary">
-                    <span class="dashicons dashicons-archive"></span>
-                    <?php _e('Download ZIP', 'wp-ai-agent-plugin'); ?>
+                <button id="download-zip" class="button">
+                    <?php echo esc_html__( 'Download ZIP', 'wp-ai-agent-plugin' ); ?>
                 </button>
             </div>
             
             <div id="status-indicator" class="status-idle">
-                <span class="dashicons dashicons-clock"></span>
-                <?php _e('Ready', 'wp-ai-agent-plugin'); ?>
+                <?php echo esc_html__( 'Ready', 'wp-ai-agent-plugin' ); ?>
             </div>
         </div>
     </div>
 
     <!-- Agent status panel -->
     <div class="wp-ai-agent-status">
-        <h3><?php _e('Agent Status', 'wp-ai-agent-plugin'); ?></h3>
-        <div class="agent-status-list">
-            <div class="agent-status" id="planner-status">
-                <span class="status-dot idle"></span>
-                <span class="status-text"><?php _e('Planner: Idle', 'wp-ai-agent-plugin'); ?></span>
-            </div>
-            <div class="agent-status" id="designer-status">
-                <span class="status-dot idle"></span>
-                <span class="status-text"><?php _e('Designer: Idle', 'wp-ai-agent-plugin'); ?></span>
-            </div>
-            <div class="agent-status" id="developer-status">
-                <span class="status-dot idle"></span>
-                <span class="status-text"><?php _e('Developer: Idle', 'wp-ai-agent-plugin'); ?></span>
-            </div>
-            <div class="agent-status" id="tester-status">
-                <span class="status-dot idle"></span>
-                <span class="status-text"><?php _e('Tester: Idle', 'wp-ai-agent-plugin'); ?></span>
-            </div>
-            <div class="agent-status" id="selfhealing-status">
-                <span class="status-dot idle"></span>
-                <span class="status-text"><?php _e('Self-Healing: Idle', 'wp-ai-agent-plugin'); ?></span>
-            </div>
+        <div class="agent-status" id="planner-status">
+            <?php echo esc_html__( 'Planner: Idle', 'wp-ai-agent-plugin' ); ?>
+        </div>
+        <div class="agent-status" id="designer-status">
+            <?php echo esc_html__( 'Designer: Idle', 'wp-ai-agent-plugin' ); ?>
+        </div>
+        <div class="agent-status" id="developer-status">
+            <?php echo esc_html__( 'Developer: Idle', 'wp-ai-agent-plugin' ); ?>
+        </div>
+        <div class="agent-status" id="tester-status">
+            <?php echo esc_html__( 'Tester: Idle', 'wp-ai-agent-plugin' ); ?>
+        </div>
+        <div class="agent-status" id="selfhealing-status">
+            <?php echo esc_html__( 'Self-Healing: Idle', 'wp-ai-agent-plugin' ); ?>
         </div>
     </div>
 
     <!-- Log viewer -->
     <div class="wp-ai-agent-logs">
-        <h3>
-            <?php _e('Activity Logs', 'wp-ai-agent-plugin'); ?>
-            <button id="refresh-logs" class="button button-small">
-                <span class="dashicons dashicons-update"></span>
-                <?php _e('Refresh', 'wp-ai-agent-plugin'); ?>
-            </button>
-        </h3>
-        <div id="log-viewer">
-            <div class="log-placeholder">
-                <?php _e('No activity yet', 'wp-ai-agent-plugin'); ?>
-            </div>
-        </div>
+        <h3><?php echo esc_html__( 'Activity Logs', 'wp-ai-agent-plugin' ); ?></h3>
+        <div id="log-viewer"></div>
     </div>
-</div>
-
-<!-- Loading overlay -->
-<div id="wp-ai-agent-loading" class="wp-ai-agent-loading" style="display: none;">
-    <div class="loading-spinner"></div>
-    <p><?php _e('AI is working on your request...', 'wp-ai-agent-plugin'); ?></p>
 </div>

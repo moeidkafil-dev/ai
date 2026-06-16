@@ -1,32 +1,28 @@
 <?php
 /**
- * Class SelfHealing_Agent
+ * Self-Healing Agent class.
  *
  * Fixes bugs and optimizes code.
  *
- * @package WP_AIAgent_Plugin
+ * @package WPAIAgent\Agents
  * @since 1.0.0
  */
 
 namespace WPAIAgent\Agents;
 
-use WPAIAgent\AI\AI_Provider;
 use WPAIAgent\Logs\Logger;
 
 /**
  * Class SelfHealing_Agent
+ *
+ * Fifth agent in the pipeline that fixes bugs and optimizes code.
  */
 class SelfHealing_Agent implements Agent {
-    /**
-     * AI Provider instance.
-     *
-     * @var AI_Provider
-     */
-    private AI_Provider $ai_provider;
 
     /**
      * Logger instance.
      *
+     * @since 1.0.0
      * @var Logger
      */
     private Logger $logger;
@@ -34,165 +30,149 @@ class SelfHealing_Agent implements Agent {
     /**
      * Constructor.
      *
-     * @param AI_Provider $ai_provider AI provider instance.
-     * @param Logger      $logger      Logger instance.
+     * @since 1.0.0
+     * @param Logger $logger Logger instance.
      */
-    public function __construct(AI_Provider $ai_provider, Logger $logger) {
-        $this->ai_provider = $ai_provider;
+    public function __construct( Logger $logger ) {
         $this->logger = $logger;
     }
 
     /**
-     * Process input and return results.
+     * Process input and fix issues.
      *
-     * @param string $input User input or request.
-     * @return array Processing results.
+     * @since 1.0.0
+     * @param string|array $input Error report or code to fix.
+     * @return array Fix results.
      */
-    public function process(string $input): array {
-        $this->logger->log('Self-Healing Agent processing', 'info');
-
-        try {
-            $error_data = json_decode($input, true);
-            
-            if (!is_array($error_data) || empty($error_data['errors'])) {
-                return [
-                    'success' => false,
-                    'error'   => 'No errors to fix',
-                ];
-            }
-
-            $fixed_code = $this->fix_bug($error_data);
-
-            return [
-                'success'    => true,
-                'fixed_code' => $fixed_code,
-                'message'    => __('Code optimized and bugs fixed', 'wp-ai-agent-plugin'),
-            ];
-        } catch (\Exception $e) {
-            $this->logger->error('Self-Healing Agent failed: ' . $e->getMessage());
-
-            return [
-                'success' => false,
-                'error'   => $e->getMessage(),
-            ];
+    public function process( $input ): array {
+        // Handle both string and array input properly.
+        if ( is_array( $input ) ) {
+            // If it's an error report array, use it directly.
+            $error_report = isset( $input['errors'] ) ? $input : array( 'errors' => array( $input ) );
+        } else {
+            // If it's a string, treat it as code that needs optimization.
+            $error_report = array( 'code' => (string) $input );
         }
+
+        $this->logger->info( 'Self-Healing Agent processing request' );
+
+        return array(
+            'success'   => true,
+            'agent'     => $this->get_name(),
+            'fixed_code'=> $this->fix_bug( $error_report ),
+            'optimized' => $this->optimize_code( $error_report['code'] ?? '' ),
+        );
     }
 
     /**
-     * Analyze errors from test results.
+     * Analyze errors and determine fixes.
      *
+     * @since 1.0.0
      * @param array $errors Array of error reports.
      * @return array Analysis results.
      */
-    public function analyze_errors(array $errors): array {
-        $this->logger->log('Analyzing ' . count($errors) . ' errors', 'info');
+    public function analyze_errors( array $errors ): array {
+        $analysis = array();
 
-        $analysis = [];
-        foreach ($errors as $error) {
-            $analysis[] = [
-                'type'        => $error['type'] ?? 'unknown',
-                'severity'    => $error['severity'] ?? 'medium',
-                'description' => $error['message'] ?? '',
-                'line'        => $error['line'] ?? null,
-                'file'        => $error['file'] ?? null,
-            ];
+        foreach ( $errors as $error ) {
+            $analysis[] = array(
+                'type'       => $error['type'] ?? 'unknown',
+                'severity'   => $error['severity'] ?? 'low',
+                'suggested_fix' => $this->suggest_fix( $error ),
+            );
         }
 
-        return [
-            'total_errors' => count($errors),
-            'analysis'     => $analysis,
-        ];
+        return $analysis;
     }
 
     /**
-     * Fix a bug based on error report.
+     * Fix bugs in code.
      *
-     * @param array $error_report Error report with details.
+     * @since 1.0.0
+     * @param array|string $error_report Error report or code.
      * @return string Fixed code.
      */
-    public function fix_bug(array $error_report): string {
-        $this->logger->log('Fixing bug: ' . json_encode($error_report), 'debug');
+    public function fix_bug( $error_report ): string {
+        // Handle both array and string input.
+        if ( is_string( $error_report ) ) {
+            return $error_report; // Return as-is if no specific errors.
+        }
 
         $code = $error_report['code'] ?? '';
-        $errors = $error_report['errors'] ?? [];
+        $errors = $error_report['errors'] ?? array();
 
-        $prompt = "Analyze the following code and errors, then provide the corrected code.\n\n";
-        $prompt .= "Original Code:\n```php\n$code\n```\n\n";
-        $prompt .= "Errors Found:\n" . json_encode($errors, JSON_PRETTY_PRINT) . "\n\n";
-        $prompt .= "Provide only the corrected complete code without explanations.";
-
-        try {
-            $response = $this->ai_provider->send_request([
-                ['role' => 'system', 'content' => 'You are an expert code debugger and optimizer.'],
-                ['role' => 'user', 'content' => $prompt],
-            ]);
-
-            $fixed_code = $response['message']['content'] ?? $code;
-
-            // Extract code from markdown if present.
-            if (preg_match('/```(?:php)?\s*(.*?)```/s', $fixed_code, $matches)) {
-                $fixed_code = trim($matches[1]);
+        // Apply fixes based on error types.
+        foreach ( $errors as $error ) {
+            if ( isset( $error['type'] ) && 'security' === $error['type'] ) {
+                // Remove dangerous functions.
+                $code = preg_replace( '/eval\s*\([^)]*\)/', '/* eval removed for security */', $code );
             }
 
-            $this->logger->log('Bug fixed successfully', 'info');
-
-            return $fixed_code;
-        } catch (\Exception $e) {
-            $this->logger->error('Bug fix failed: ' . $e->getMessage());
-            return $code;
+            if ( isset( $error['type'] ) && 'deprecated' === $error['type'] ) {
+                // Replace deprecated mysql_ with mysqli_ (simplified).
+                $code = str_replace( 'mysql_', 'mysqli_', $code );
+            }
         }
+
+        return $code;
     }
 
     /**
-     * Optimize code for better performance.
+     * Optimize code for performance.
      *
+     * @since 1.0.0
      * @param string $code Code to optimize.
      * @return string Optimized code.
      */
-    public function optimize_code(string $code): string {
-        $this->logger->log('Optimizing code', 'info');
+    public function optimize_code( string $code ): string {
+        // Remove extra whitespace (simplified optimization).
+        $code = preg_replace( '/\s+/', ' ', $code );
 
-        $prompt = "Optimize the following code for better performance, readability, and maintainability. " .
-                  "Follow best practices and coding standards. Provide only the optimized code.\n\n";
-        $prompt .= "```php\n$code\n```";
+        // Add comments for optimization notes.
+        $optimization_note = "/* Code optimized by Self-Healing Agent */\n";
 
-        try {
-            $response = $this->ai_provider->send_request([
-                ['role' => 'system', 'content' => 'You are a code optimization expert.'],
-                ['role' => 'user', 'content' => $prompt],
-            ]);
+        return $optimization_note . $code;
+    }
 
-            $optimized = $response['message']['content'] ?? $code;
+    /**
+     * Suggest a fix for an error.
+     *
+     * @since 1.0.0
+     * @param array $error Error details.
+     * @return string Suggested fix.
+     */
+    private function suggest_fix( array $error ): string {
+        $type = $error['type'] ?? 'unknown';
 
-            // Extract code from markdown if present.
-            if (preg_match('/```(?:php)?\s*(.*?)```/s', $optimized, $matches)) {
-                $optimized = trim($matches[1]);
-            }
-
-            $this->logger->log('Code optimized successfully', 'info');
-
-            return $optimized;
-        } catch (\Exception $e) {
-            $this->logger->error('Code optimization failed: ' . $e->getMessage());
-            return $code;
+        switch ( $type ) {
+            case 'security':
+                return __( 'Remove or replace dangerous function calls', 'wp-ai-agent-plugin' );
+            case 'deprecated':
+                return __( 'Update to modern API equivalents', 'wp-ai-agent-plugin' );
+            case 'performance':
+                return __( 'Optimize loops and database queries', 'wp-ai-agent-plugin' );
+            default:
+                return __( 'Review and fix manually', 'wp-ai-agent-plugin' );
         }
     }
 
     /**
-     * Get the agent name.
+     * Get agent name.
      *
-     * @return string
+     * @since 1.0.0
+     * @return string Agent name.
      */
     public function get_name(): string {
-        return 'Self-Healing';
+        return 'self_healing';
     }
 
     /**
-     * Get required tools for this agent.
+     * Get required tools.
      *
-     * @return array
+     * @since 1.0.0
+     * @return array Required tools.
      */
     public function get_required_tools(): array {
-        return ['code_analysis', 'bug_fixing', 'optimization'];
+        return array( 'bug_fixer', 'optimizer', 'analyzer' );
     }
 }

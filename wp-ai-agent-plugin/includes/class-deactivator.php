@@ -1,10 +1,10 @@
 <?php
 /**
- * Fired during plugin deactivation.
+ * Deactivator class for WP AI Agent plugin.
  *
- * This class defines all code necessary to run during the plugin's deactivation.
+ * Handles plugin deactivation tasks.
  *
- * @package WP_AIAgent_Plugin
+ * @package WPAIAgent
  * @since 1.0.0
  */
 
@@ -12,20 +12,39 @@ namespace WPAIAgent;
 
 /**
  * Class Deactivator
+ *
+ * Runs during plugin deactivation to clean up scheduled events and flush rewrite rules.
  */
 class Deactivator {
+
     /**
      * Deactivate the plugin.
      *
-     * Flush rewrite rules and clean up temporary data.
+     * Unschedules cron events and flushes rewrite rules.
      *
      * @since 1.0.0
+     * @return void
      */
     public static function deactivate(): void {
-        // Flush rewrite rules.
+        self::unschedule_events();
         flush_rewrite_rules();
+    }
 
-        // Clear any transients.
-        delete_transient('wp_ai_agent_phi3_status');
+    /**
+     * Unschedule all cron events.
+     *
+     * @since 1.0.0
+     * @return void
+     */
+    private static function unschedule_events(): void {
+        $timestamp = wp_next_scheduled( 'wp_ai_agent_cleanup_old_logs' );
+        if ( $timestamp ) {
+            wp_unschedule_event( $timestamp, 'wp_ai_agent_cleanup_old_logs' );
+        }
+
+        $timestamp = wp_next_scheduled( 'wp_ai_agent_cleanup_old_artifacts' );
+        if ( $timestamp ) {
+            wp_unschedule_event( $timestamp, 'wp_ai_agent_cleanup_old_artifacts' );
+        }
     }
 }

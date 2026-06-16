@@ -1,7 +1,9 @@
 /**
- * Admin JavaScript for AI Agent Builder plugin.
+ * WP AI Agent Admin Script
  *
- * @package WP_AIAgent_Plugin
+ * Handles admin page functionality for the AI Agent Builder.
+ *
+ * @package WPAIAgent
  * @since 1.0.0
  */
 
@@ -10,340 +12,250 @@
 
     /**
      * AI Agent Builder Class
+     *
+     * Manages the AI code generation interface.
      */
     class AIAgentBuilder {
+
+        /**
+         * Constructor.
+         */
         constructor() {
             this.prompt = $('#ai-agent-prompt');
             this.submitBtn = $('#ai-agent-submit');
-            this.clearBtn = $('#ai-agent-clear');
             this.responseDiv = $('#ai-agent-response');
             this.statusDiv = $('#status-indicator');
-            this.actionsDiv = $('.wp-ai-agent-actions');
             this.logViewer = $('#log-viewer');
-            this.loadingOverlay = $('#wp-ai-agent-loading');
             this.modelSelect = $('#ai-model-select');
             this.modeSelect = $('#ai-mode-select');
-            
+            this.isProcessing = false;
+
             this.init();
         }
 
         /**
-         * Initialize event listeners
+         * Initialize event listeners.
          */
         init() {
-            this.submitBtn.on('click', () => this.handleSubmit());
-            this.clearBtn.on('click', () => this.handleClear());
-            $('#copy-code').on('click', () => this.copyCode());
-            $('#export-code').on('click', () => this.exportCode());
-            $('#download-zip').on('click', () => this.downloadZip());
-            $('#refresh-logs').on('click', () => this.loadLogs());
-            
-            // Auto-load logs on page load
+            this.submitBtn.on('click', (e) => {
+                e.preventDefault();
+                this.handleSubmit();
+            });
+
+            // Keyboard shortcut: Ctrl+Enter to submit.
+            this.prompt.on('keydown', (e) => {
+                if (e.ctrlKey && e.key === 'Enter') {
+                    e.preventDefault();
+                    this.handleSubmit();
+                }
+            });
+
+            // Apply code button.
+            $('#apply-code').on('click', () => {
+                this.applyCode();
+            });
+
+            // Export code button.
+            $('#export-code').on('click', () => {
+                this.exportCode();
+            });
+
+            // Download ZIP button.
+            $('#download-zip').on('click', () => {
+                this.downloadZip();
+            });
+
             this.loadLogs();
         }
 
         /**
-         * Handle submit button click
+         * Handle form submission.
          */
         async handleSubmit() {
             const promptText = this.prompt.val().trim();
-            
+
             if (!promptText) {
-                this.showNotification(__('Please enter a description', 'wp-ai-agent-plugin'), 'error');
+                this.updateStatus('error', wp.i18n.__('Please enter a prompt', 'wp-ai-agent-plugin'));
                 return;
             }
 
-            this.updateStatus('running', __('Processing...', 'wp-ai-agent-plugin'));
-            this.showLoading(true);
+            if (this.isProcessing) {
+                return;
+            }
+
+            this.isProcessing = true;
+            this.updateStatus('running', wp.i18n.__('Processing...', 'wp-ai-agent-plugin'));
+            this.submitBtn.prop('disabled', true);
+            this.responseDiv.html('<div class="loading">' + wp.i18n.__('Generating code, please wait...', 'wp-ai-agent-plugin') + '</div>');
+
             this.updateAgentStatus('planner', 'running');
 
             try {
-                const response = await $.ajax({
-                    url: wpAiAgent.ajaxUrl,
-                    type: 'POST',
-                    data: {
+                const response = await fetch(wpAiAgentConfig.ajaxUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: new URLSearchParams({
                         action: 'wp_ai_agent_generate',
-                        nonce: wpAiAgent.nonce,
+                        nonce: wpAiAgentConfig.nonce,
                         prompt: promptText,
                         model: this.modelSelect.val(),
-                        mode: this.modeSelect.val()
-                    }
+                        mode: this.modeSelect.val(),
+                    }),
                 });
 
-                if (response.success) {
-                    this.displayResponse(response.data);
-                    this.updateStatus('completed', __('Completed', 'wp-ai-agent-plugin'));
-                    this.updateAgentStatus('all', 'completed');
-                    this.actionsDiv.show();
+                const data = await response.json();
+
+                if (data.success) {
+                    this.displayResponse(data.data);
+                    this.addLog('Generation completed successfully', 'info');
                 } else {
-                    throw new Error(response.data?.message || __('Request failed', 'wp-ai-agent-plugin'));
+                    this.updateStatus('error', data.data?.message || wp.i18n.__('An error occurred', 'wp-ai-agent-plugin'));
+                    this.addLog('Error: ' + (data.data?.message || 'Unknown error'), 'error');
                 }
             } catch (error) {
-                console.error('AI Generation Error:', error);
-                this.updateStatus('error', __('Error: ', 'wp-ai-agent-plugin') + error.message);
-                this.updateAgentStatus('all', 'error');
-                this.showNotification(error.message, 'error');
+                this.updateStatus('error', wp.i18n.__('Request failed', 'wp-ai-agent-plugin'));
+                this.addLog('Request failed: ' + error.message, 'error');
             } finally {
-                this.showLoading(false);
+                this.isProcessing = false;
+                this.submitBtn.prop('disabled', false);
             }
         }
 
         /**
-         * Display response in output panel
+         * Display generated response.
+         *
+         * @param {Object} data Response data.
          */
         displayResponse(data) {
-            let content = '';
+            let html = '';
 
             if (data.code) {
-                content = '<pre><code>' + this.escapeHtml(data.code) + '</code></pre>';
-            } else if (data.files && data.files.length > 0) {
-                content = '<div class="files-list">';
-                data.files.forEach(file => {
-                    content += '<div class="file-item">';
-                    content += '<strong>' + this.escapeHtml(file.path) + '</strong>';
-                    content += '<pre><code>' + this.escapeHtml(file.content) + '</code></pre>';
-                    content += '</div>';
+                html += '<h3>' + wp.i18n.__('Generated Code', 'wp-ai-agent-plugin') + '</h3>';
+                html += '<pre><code>' + this.escapeHtml(data.code) + '</code></pre>';
+            }
+
+            if (data.steps && data.steps.length > 0) {
+                html += '<h3>' + wp.i18n.__('Process Steps', 'wp-ai-agent-plugin') + '</h3>';
+                html += '<ul class="steps-list">';
+                data.steps.forEach((step) => {
+                    const icon = step.status === 'completed' ? '✅' : '⏳';
+                    html += '<li>' + icon + ' <strong>' + step.agent + '</strong>: ' + wp.i18n.__(step.status, 'wp-ai-agent-plugin') + '</li>';
                 });
-                content += '</div>';
-            } else {
-                content = '<p>' + __('No code generated', 'wp-ai-agent-plugin') + '</p>';
+                html += '</ul>';
             }
 
-            // Add logs if available
-            if (data.logs && data.logs.length > 0) {
-                content += '<div class="generation-logs">';
-                content += '<h4>' + __('Generation Process', 'wp-ai-agent-plugin') + '</h4>';
-                content += '<ul>';
-                data.logs.forEach(log => {
-                    content += '<li>' + this.escapeHtml(log) + '</li>';
+            this.responseDiv.html(html);
+            this.updateStatus('completed', wp.i18n.__('Completed', 'wp-ai-agent-plugin'));
+
+            // Update agent statuses.
+            if (data.steps) {
+                data.steps.forEach((step) => {
+                    this.updateAgentStatus(step.agent, step.status);
                 });
-                content += '</ul></div>';
-            }
-
-            this.responseDiv.html(content);
-            
-            // Update log viewer with new logs
-            if (data.logs) {
-                this.appendLogs(data.logs);
             }
         }
 
         /**
-         * Handle clear button click
-         */
-        handleClear() {
-            this.prompt.val('');
-            this.responseDiv.html(
-                '<div class="placeholder-message">' +
-                '<span class="dashicons dashicons-admin-code"></span>' +
-                '<p>' + __('Your generated code will appear here', 'wp-ai-agent-plugin') + '</p>' +
-                '</div>'
-            );
-            this.statusDiv.removeClass('status-running status-error status-completed').addClass('status-idle');
-            this.statusDiv.html('<span class="dashicons dashicons-clock"></span> ' + __('Ready', 'wp-ai-agent-plugin'));
-            this.actionsDiv.hide();
-            this.updateAgentStatus('all', 'idle');
-        }
-
-        /**
-         * Copy code to clipboard
-         */
-        copyCode() {
-            const code = this.responseDiv.find('code').text();
-            
-            if (navigator.clipboard) {
-                navigator.clipboard.writeText(code).then(() => {
-                    this.showNotification(__('Code copied to clipboard', 'wp-ai-agent-plugin'), 'success');
-                }).catch(() => {
-                    this.showNotification(__('Failed to copy', 'wp-ai-agent-plugin'), 'error');
-                });
-            } else {
-                // Fallback for older browsers
-                const textarea = $('<textarea></textarea>').val(code);
-                $('body').append(textarea);
-                textarea.select();
-                document.execCommand('copy');
-                textarea.remove();
-                this.showNotification(__('Code copied to clipboard', 'wp-ai-agent-plugin'), 'success');
-            }
-        }
-
-        /**
-         * Export code
-         */
-        exportCode() {
-            const code = this.responseDiv.find('code').text();
-            const fileType = this.modeSelect.val() === 'design' ? 'css' : 'php';
-
-            $.ajax({
-                url: wpAiAgent.ajaxUrl,
-                type: 'POST',
-                data: {
-                    action: 'wp_ai_agent_export',
-                    nonce: wpAiAgent.nonce,
-                    code: code,
-                    file_type: fileType
-                },
-                success: (response) => {
-                    if (response.success) {
-                        this.showNotification(__('Code exported successfully', 'wp-ai-agent-plugin'), 'success');
-                    } else {
-                        this.showNotification(response.data?.message || __('Export failed', 'wp-ai-agent-plugin'), 'error');
-                    }
-                }
-            });
-        }
-
-        /**
-         * Download ZIP
-         */
-        downloadZip() {
-            // This would typically trigger a server-side ZIP generation
-            this.showNotification(__('ZIP download initiated', 'wp-ai-agent-plugin'), 'info');
-        }
-
-        /**
-         * Load activity logs
-         */
-        loadLogs() {
-            $.ajax({
-                url: wpAiAgent.ajaxUrl,
-                type: 'GET',
-                data: {
-                    action: 'wp_ai_agent_get_logs',
-                    nonce: wpAiAgent.nonce,
-                    limit: 50
-                },
-                success: (response) => {
-                    if (response.success && response.logs) {
-                        this.displayLogs(response.logs);
-                    }
-                }
-            });
-        }
-
-        /**
-         * Display logs in log viewer
-         */
-        displayLogs(logs) {
-            if (!logs || logs.length === 0) {
-                this.logViewer.html('<div class="log-placeholder">' + __('No activity yet', 'wp-ai-agent-plugin') + '</div>');
-                return;
-            }
-
-            let html = '';
-            logs.forEach(log => {
-                const levelClass = 'log-level-' + (log.level || 'info');
-                html += '<div class="log-entry">';
-                html += '<span class="log-time">' + log.timestamp + '</span>';
-                html += '<span class="' + levelClass + '">[' + log.level.toUpperCase() + ']</span> ';
-                html += '<span class="log-message">' + this.escapeHtml(log.message) + '</span>';
-                html += '</div>';
-            });
-
-            this.logViewer.html(html);
-            this.scrollToBottom();
-        }
-
-        /**
-         * Append new logs
-         */
-        appendLogs(logs) {
-            logs.forEach(log => {
-                const levelClass = 'log-level-' + (log.level || 'info');
-                const html = '<div class="log-entry">' +
-                    '<span class="log-time">' + log.timestamp + '</span>' +
-                    '<span class="' + levelClass + '">[' + log.level.toUpperCase() + ']</span> ' +
-                    '<span class="log-message">' + this.escapeHtml(log.message) + '</span>' +
-                    '</div>';
-                this.logViewer.append(html);
-            });
-            this.scrollToBottom();
-        }
-
-        /**
-         * Update status indicator
+         * Update status indicator.
+         *
+         * @param {string} state State name.
+         * @param {string} message Status message.
          */
         updateStatus(state, message) {
             this.statusDiv.removeClass('status-idle status-running status-error status-completed');
             this.statusDiv.addClass('status-' + state);
-            
-            let icon = 'dashicons-clock';
-            if (state === 'running') icon = 'dashicons-admin-generic';
-            if (state === 'error') icon = 'dashicons-warning';
-            if (state === 'completed') icon = 'dashicons-yes';
-            
-            this.statusDiv.html('<span class="dashicons ' + icon + '"></span> ' + message);
+            this.statusDiv.text(message);
         }
 
         /**
-         * Update agent status
+         * Update individual agent status.
+         *
+         * @param {string} agent Agent name.
+         * @param {string} status Agent status.
          */
         updateAgentStatus(agent, status) {
-            if (agent === 'all') {
-                ['planner', 'designer', 'developer', 'tester', 'selfhealing'].forEach(a => {
-                    this.updateAgentStatus(a, status);
-                });
-                return;
-            }
-
             const element = $('#' + agent + '-status');
-            const dot = element.find('.status-dot');
-            const text = element.find('.status-text');
+            element.removeClass('running error completed');
 
-            dot.removeClass('idle running error completed').addClass(status);
-            
-            const agentName = element.data('agent-name') || agent.charAt(0).toUpperCase() + agent.slice(1);
-            const statusText = status.charAt(0).toUpperCase() + status.slice(1);
-            text.text(agentName + ': ' + statusText);
-        }
-
-        /**
-         * Show/hide loading overlay
-         */
-        showLoading(show) {
-            if (show) {
-                this.loadingOverlay.fadeIn(200);
-            } else {
-                this.loadingOverlay.fadeOut(200);
+            if (status === 'running' || status === 'pending') {
+                element.addClass('running');
+            } else if (status === 'error') {
+                element.addClass('error');
+            } else if (status === 'completed') {
+                element.addClass('completed');
             }
         }
 
         /**
-         * Show notification
+         * Escape HTML to prevent XSS.
+         *
+         * @param {string} text Text to escape.
+         * @returns {string} Escaped text.
          */
-        showNotification(message, type = 'info') {
-            // Remove existing notifications
-            $('.wp-ai-agent-notification').remove();
-
-            const notification = $('<div class="wp-ai-agent-notification notice notice-' + type + ' is-dismissible"><p>' + this.escapeHtml(message) + '</p></div>');
-            $('.wp-ai-agent-wrap h1').after(notification);
-
-            setTimeout(() => {
-                notification.fadeOut(300, () => notification.remove());
-            }, 5000);
-        }
-
-        /**
-         * Scroll log viewer to bottom
-         */
-        scrollToBottom() {
-            this.logViewer.scrollTop(this.logViewer[0].scrollHeight);
-        }
-
-        /**
-         * Escape HTML
-         */
-        escapeHtml(str) {
-            if (!str) return '';
+        escapeHtml(text) {
             const div = document.createElement('div');
-            div.textContent = str;
+            div.textContent = text;
             return div.innerHTML;
+        }
+
+        /**
+         * Add log entry.
+         *
+         * @param {string} message Log message.
+         * @param {string} level Log level.
+         */
+        addLog(message, level) {
+            const timestamp = new Date().toLocaleTimeString();
+            const entry = '<div class="log-entry ' + level + '">[' + timestamp + '] ' + this.escapeHtml(message) + '</div>';
+            this.logViewer.prepend(entry);
+        }
+
+        /**
+         * Load recent logs.
+         */
+        loadLogs() {
+            $.ajax({
+                url: wpAiAgentConfig.restUrl + '/logs',
+                method: 'GET',
+                headers: {
+                    'X-WP-Nonce': wpAiAgentConfig.restNonce,
+                },
+                success: (response) => {
+                    if (response.success && response.logs) {
+                        response.logs.forEach((log) => {
+                            this.addLog(log.log_message, log.log_level);
+                        });
+                    }
+                },
+            });
+        }
+
+        /**
+         * Apply generated code.
+         */
+        applyCode() {
+            alert(wp.i18n.__('Apply functionality coming soon', 'wp-ai-agent-plugin'));
+        }
+
+        /**
+         * Export code.
+         */
+        exportCode() {
+            alert(wp.i18n.__('Export functionality coming soon', 'wp-ai-agent-plugin'));
+        }
+
+        /**
+         * Download as ZIP.
+         */
+        downloadZip() {
+            alert(wp.i18n.__('Download ZIP functionality coming soon', 'wp-ai-agent-plugin'));
         }
     }
 
-    // Initialize when DOM is ready
-    $(document).ready(() => {
+    // Initialize when DOM is ready.
+    $(document).ready(function() {
         window.aiAgentBuilder = new AIAgentBuilder();
     });
 

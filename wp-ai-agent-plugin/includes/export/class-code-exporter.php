@@ -1,181 +1,181 @@
 <?php
 /**
- * Class Code_Exporter
+ * Code Exporter class.
  *
- * Exports generated code to files.
+ * Handles exporting generated code to various formats.
  *
- * @package WP_AIAgent_Plugin
+ * @package WPAIAgent\Export
  * @since 1.0.0
  */
 
 namespace WPAIAgent\Export;
 
-use WPAIAgent\Logs\Logger;
-
 /**
  * Class Code_Exporter
+ *
+ * Exports code to ZIP files and other formats.
  */
 class Code_Exporter {
-    /**
-     * Logger instance.
-     *
-     * @var Logger|null
-     */
-    private ?Logger $logger = null;
 
     /**
-     * Base directory for exports.
+     * Export code to ZIP file.
      *
-     * @var string
-     */
-    private string $base_dir;
-
-    /**
-     * Constructor.
-     *
-     * @param Logger|null $logger Logger instance.
-     */
-    public function __construct(?Logger $logger = null) {
-        $this->logger = $logger;
-        $this->base_dir = wp_upload_dir()['basedir'] . '/wp-ai-agent-exports/';
-        
-        // Ensure directory exists.
-        if (!file_exists($this->base_dir)) {
-            wp_mkdir_p($this->base_dir);
-        }
-    }
-
-    /**
-     * Export code to a file.
-     *
-     * @param string $code      Code content.
-     * @param string $file_type File type (php, js, css, html).
-     * @return string File path.
+     * @since 1.0.0
+     * @param string $code   Generated code.
+     * @param string $name   File name.
+     * @return string Path to ZIP file.
      * @throws \Exception If export fails.
      */
-    public function export(string $code, string $file_type = 'php'): string {
-        $file_type = sanitize_key($file_type);
-        $filename = 'export-' . time() . '-' . wp_generate_password(6, false) . '.' . $file_type;
-        $file_path = $this->base_dir . $filename;
+    public function export_to_zip( string $code, string $name = 'generated-code' ): string {
+        $upload_dir = wp_upload_dir();
+        $export_dir = $upload_dir['basedir'] . '/wp-ai-agent/exports/';
 
-        if ($this->logger) {
-            $this->logger->log('Exporting code to: ' . $file_path, 'info');
+        // Create export directory if it doesn't exist.
+        if ( ! file_exists( $export_dir ) ) {
+            wp_mkdir_p( $export_dir );
         }
 
-        $result = file_put_contents($file_path, $code);
+        $zip_filename = sanitize_file_name( $name ) . '-' . time() . '.zip';
+        $zip_path     = $export_dir . $zip_filename;
 
-        if ($result === false) {
-            throw new \Exception(__('Failed to write export file', 'wp-ai-agent-plugin'));
-        }
-
-        return $file_path;
-    }
-
-    /**
-     * Export multiple files.
-     *
-     * @param array $files Array of ['path' => 'file.php', 'content' => '...'].
-     * @return array Exported file paths.
-     */
-    public function export_multiple(array $files): array {
-        $exported = [];
-
-        foreach ($files as $file) {
-            $path = $file['path'] ?? 'export.txt';
-            $content = $file['content'] ?? '';
-            
-            $full_path = $this->base_dir . basename($path);
-            
-            if (file_put_contents($full_path, $content) !== false) {
-                $exported[] = $full_path;
-                
-                if ($this->logger) {
-                    $this->logger->log('Exported: ' . $full_path, 'info');
-                }
-            }
-        }
-
-        return $exported;
-    }
-
-    /**
-     * Create ZIP archive of exported files.
-     *
-     * @param array  $files    Files to include.
-     * @param string $zip_name Name of ZIP file.
-     * @return string Path to ZIP file.
-     */
-    public function create_zip(array $files, string $zip_name = 'export.zip'): string {
-        $zip_path = $this->base_dir . sanitize_file_name($zip_name);
-        
+        // Create ZIP archive.
         $zip = new \ZipArchive();
-        
-        if ($zip->open($zip_path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
-            throw new \Exception(__('Failed to create ZIP archive', 'wp-ai-agent-plugin'));
+
+        if ( true !== $zip->open( $zip_path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE ) ) {
+            throw new \Exception( __( 'Failed to create ZIP archive', 'wp-ai-agent-plugin' ) );
         }
 
-        foreach ($files as $file) {
-            if (is_array($file)) {
-                // File with content and path.
-                $content = $file['content'] ?? '';
-                $path = $file['path'] ?? 'file.txt';
-                
-                // Create temporary file.
-                $temp_file = tempnam(sys_get_temp_dir(), 'wp_ai_');
-                file_put_contents($temp_file, $content);
-                $zip->addFile($temp_file, basename($path));
-            } else {
-                // Existing file path.
-                if (file_exists($file)) {
-                    $zip->addFile($file, basename($file));
-                }
-            }
-        }
+        // Add main plugin file.
+        $zip->addFromString( 'plugin.php', $code );
+
+        // Add readme file.
+        $readme = $this->generate_readme( $name );
+        $zip->addFromString( 'readme.txt', $readme );
+
+        // Add CSS file.
+        $css = $this->generate_css();
+        $zip->addFromString( 'assets/style.css', $css );
+
+        // Add JS file.
+        $js = $this->generate_js();
+        $zip->addFromString( 'assets/script.js', $js );
 
         $zip->close();
-
-        if ($this->logger) {
-            $this->logger->log('ZIP created: ' . $zip_path, 'info');
-        }
 
         return $zip_path;
     }
 
     /**
-     * Download a file.
+     * Generate a basic readme file.
      *
-     * @param string $file_path File path.
+     * @since 1.0.0
+     * @param string $name Plugin name.
+     * @return string Readme content.
      */
-    public function download(string $file_path): void {
-        if (!file_exists($file_path)) {
-            wp_die(__('File not found', 'wp-ai-agent-plugin'));
-        }
+    private function generate_readme( string $name ): string {
+        return sprintf(
+            "=== %s ===
+Contributors: ai-agent
+Tags: custom
+Requires at least: 6.0
+Tested up to: 6.5
+Requires PHP: 8.1
+Stable tag: 1.0.0
 
-        header('Content-Type: application/octet-stream');
-        header('Content-Disposition: attachment; filename="' . basename($file_path) . '"');
-        header('Content-Length: ' . filesize($file_path));
-        
-        readfile($file_path);
-        exit;
+Generated by WP AI Agent Plugin.
+
+== Description ==
+
+This plugin was automatically generated by the WP AI Agent system.
+
+== Installation ==
+
+1. Upload to /wp-content/plugins/
+2. Activate through WordPress admin
+
+== Changelog ==
+
+= 1.0.0 =
+* Initial release
+",
+            esc_html( $name )
+        );
     }
 
     /**
-     * Clean old exports.
+     * Generate basic CSS.
      *
-     * @param int $older_than Seconds.
+     * @since 1.0.0
+     * @return string CSS content.
      */
-    public function clean_old_exports(int $older_than = 86400): void {
-        $files = glob($this->base_dir . '*');
-        $now = time();
+    private function generate_css(): string {
+        return <<<'CSS'
+/* Generated Stylesheet */
+.generated-container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px;
+}
 
-        foreach ($files as $file) {
-            if (filemtime($file) < ($now - $older_than)) {
-                unlink($file);
-                
-                if ($this->logger) {
-                    $this->logger->log('Cleaned old export: ' . $file, 'debug');
+.generated-element {
+    background: #f5f5f5;
+    border: 1px solid #ddd;
+    padding: 15px;
+    margin-bottom: 15px;
+    border-radius: 4px;
+}
+CSS;
+    }
+
+    /**
+     * Generate basic JavaScript.
+     *
+     * @since 1.0.0
+     * @return string JavaScript content.
+     */
+    private function generate_js(): string {
+        return <<<'JS'
+/**
+ * Generated JavaScript
+ */
+(function() {
+    'use strict';
+
+    document.addEventListener('DOMContentLoaded', function() {
+        console.log('Generated script loaded');
+    });
+
+})();
+JS;
+    }
+
+    /**
+     * Clean up old exports.
+     *
+     * @since 1.0.0
+     * @param int $older_than Days older than which to delete.
+     * @return int Number of files deleted.
+     */
+    public function cleanup_old_exports( int $older_than = 7 ): int {
+        $upload_dir = wp_upload_dir();
+        $export_dir = $upload_dir['basedir'] . '/wp-ai-agent/exports/';
+
+        if ( ! is_dir( $export_dir ) ) {
+            return 0;
+        }
+
+        $deleted = 0;
+        $files   = glob( $export_dir . '*.zip' );
+        $cutoff  = time() - ( $older_than * DAY_IN_SECONDS );
+
+        foreach ( $files as $file ) {
+            if ( filemtime( $file ) < $cutoff ) {
+                if ( unlink( $file ) ) {
+                    $deleted++;
                 }
             }
         }
+
+        return $deleted;
     }
 }
