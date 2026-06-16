@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<phpunit 
+    bootstrap="includes/tests/bootstrap.php"
+    colors="true"
+    convertErrorsToExceptions="true"
+    convertNoticesToExceptions="true"
+    convertWarningsToExceptions="true"
+    verbose="true"
+>
+    <testsuites>
+        <testsuite name="AI Agent Tests">
+            <directory>includes/tests/tests</directory>
+        </testsuite>
+    </testsuites>
+    
+    <filter>
+        <whitelist processUncoveredFilesFromWhitelist="true">
+            <directory suffix=".php">includes</directory>
+            <exclude>
+                <directory>includes/tests</directory>
+            </exclude>
+        </whitelist>
+    </filter>
+    
+    <php>
+        <const name="WP_AI_AGENT_TEST" value="1" />
+    </php>
+</phpunit>

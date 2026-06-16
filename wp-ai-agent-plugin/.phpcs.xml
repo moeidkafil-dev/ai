@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<ruleset name="WPAIAgent">
+    <description>WordPress AI Agent Plugin Coding Standards</description>
+    
+    <!-- Rule references -->
+    <rule ref="WordPress-Core"/>
+    <rule ref="WordPress-Docs"/>
+    <rule ref="WordPress-Extra"/>
+    
+    <!-- Files to check -->
+    <file>includes/</file>
+    <file>wp-ai-agent-plugin.php</file>
+    <file>uninstall.php</file>
+    
+    <!-- Exclude patterns -->
+    <exclude-pattern>*/tests/*</exclude-pattern>
+    <exclude-pattern>*/vendor/*</exclude-pattern>
+    
+    <!-- Arguments -->
+    <arg name="extensions" value="php"/>
+    <arg name="colors"/>
+    <arg value="sp"/>
+    
+    <!-- Config settings -->
+    <config name="minimum_supported_wp_version" value="6.0"/>
+    <config name="testVersion" value="8.1-"/>
+</ruleset>

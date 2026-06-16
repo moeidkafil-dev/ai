@@ -1,0 +1,37 @@
+```
+# Dependencies
+vendor/
+node_modules/
+
+# Build artifacts
+build/
+dist/
+*.zip
+
+# Logs
+*.log
+
+# Environment
+.env
+.env.local
+*.env.*
+
+# Editor/IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*.tmp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# WordPress specific
+wp-content/plugins/wp-ai-agent-plugin/cache/
+wp-content/plugins/wp-ai-agent-plugin/logs/
+
+# PHP specific
+*.php~
+*.php.bak
+```
